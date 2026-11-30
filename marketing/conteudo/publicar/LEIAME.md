@@ -549,3 +549,9 @@ Conteúdo educacional, sem recomendação. Valores da TV de exemplo, loja fictí
 
 A 1ª linha da legenda é sempre o gancho do vídeo (é o que a pessoa lê e é por
 onde o painel reconhece o Reel); a assinatura vem depois.
+
+---
+
+## SEGUNDA 30/11 · Faltam 33 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "Como dividir o salário: 50-30-20" · `11-30-11-regra-50-30-20.mp4` e `-capa.png`. Textos das três redes em `../alcance/regra-50-30-20/pacote.md`.
