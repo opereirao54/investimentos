@@ -12,7 +12,9 @@ fala vira um ponto de acerto.
 Saída: [{"i": frase, "t0": s, "t1": s, "w": "palavra"}, ...] em segundos do
 vídeo (sem a capa de 0,1 s, que o render não vê).
 """
+import itertools
 import json
+import math
 import os
 import re
 import sys
@@ -30,7 +32,7 @@ def silabas(p):
     return max(1, len(VOGAIS.findall(p)))
 
 
-def trechos(arq):
+def trechos(arq, pausa=0.12):
     """Trechos com voz [(ini, fim)] em segundos dentro do arquivo."""
     a, sr = sf.read(arq, dtype='float32')
     if a.ndim > 1:
@@ -48,7 +50,7 @@ def trechos(arq):
             sil = 0
         elif ini is not None:
             sil += 1
-            if sil * 0.02 >= 0.12:
+            if sil * 0.02 >= pausa - 1e-9:
                 out.append((ini * 0.02, (k - sil + 1) * 0.02))
                 ini, sil = None, 0
     if ini is not None:
@@ -69,11 +71,29 @@ for i, (txt, (t0, arq, dur, _vel)) in enumerate(zip(frases, partes)):
     if atual:
         blocos.append(atual)
     tr = trechos(arq)
-    # junta os trechos de voz até ficarem tantos quantos os blocos (as menores
-    # pausas somem primeiro); se houver menos trechos, junta blocos
-    while len(tr) > len(blocos):
-        k = min(range(len(tr) - 1), key=lambda j: tr[j + 1][0] - tr[j][1])
-        tr[k : k + 2] = [(tr[k][0], tr[k + 1][1])]
+    if len(tr) < len(blocos):  # pausa curta (vírgula) pode ter passado do limiar
+        tr = trechos(arq, 0.08)
+    # junta os trechos de voz até ficarem tantos quantos os blocos. Escolhe quais
+    # pausas somem pelo ritmo: a partição em que as sílabas por segundo ficam
+    # mais parecidas entre os blocos (uma pausa interna de frase não pode virar
+    # o ponto de acerto da vírgula, o que atrasava a legenda em ~2 s)
+    if len(tr) > len(blocos):
+        sil = [sum(silabas(p) for p in b) for b in blocos]
+        melhor = None
+        for fora in itertools.combinations(range(len(tr) - 1), len(tr) - len(blocos)):
+            cand, ini = [], 0
+            for k in range(len(tr)):
+                if k in fora:
+                    continue
+                cand.append((tr[ini][0], tr[k][1]))
+                ini = k + 1
+            taxa = [sil[j] / max(c[1] - c[0], 0.05) for j, c in enumerate(cand)]
+            media = sum(sil) / sum(c[1] - c[0] for c in cand)
+            custo = sum(sil[j] * math.log(taxa[j] / media) ** 2 for j in range(len(cand)))
+            custo += 2 * sum(tr[k + 1][0] - tr[k][1] for k in fora)  # prefere sumir a menor pausa
+            if melhor is None or custo < melhor[0]:
+                melhor = (custo, cand)
+        tr = melhor[1]
     while len(blocos) > len(tr) and len(blocos) > 1:
         k = min(range(len(blocos) - 1), key=lambda j: len(blocos[j]) + len(blocos[j + 1]))
         blocos[k : k + 2] = [blocos[k] + blocos[k + 1]]
