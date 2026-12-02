@@ -555,3 +555,9 @@ onde o painel reconhece o Reel); a assinatura vem depois.
 ## SEGUNDA 30/11 · Faltam 33 dias
 
 **19h · REEL** (Instagram, TikTok e YouTube Shorts) · "Como dividir o salário: 50-30-20" · `11-30-11-regra-50-30-20.mp4` e `-capa.png`. Textos das três redes em `../alcance/regra-50-30-20/pacote.md`.
+
+---
+
+## QUARTA 02/12 · Faltam 31 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "O novo app da Caixa acha dinheiro esquecido?" · `12-02-12-news-dinheiro-esquecido.mp4` e `-capa.png`. Textos das três redes em `../alcance/dinheiro-esquecido/pacote.md`. Antes de postar: abrir `valoresareceber.bcb.gov.br` e conferir.

@@ -54,6 +54,12 @@
   .oficial .rot { font-family: 'DM Mono', monospace; font-size: 28px; letter-spacing: .16em; text-transform: uppercase; color: var(--sinal); }
   .oficial b { display: block; margin-top: 12px; font-size: 64px; font-weight: 900; letter-spacing: -.03em; }
   .oficial .gr { display: inline-block; margin-top: 16px; padding: 10px 30px; border-radius: 99px; background: var(--sinal); color: #052e1f; font-size: 42px; font-weight: 900; }
+  .oficial .peq { margin-top: 16px; font-family: 'DM Mono', monospace; font-size: 26px; color: var(--deck); }
+  .res .b10 { margin-top: 28px; text-align: left; }
+  .res .b10 .lb { font-size: 38px; font-weight: 900; }
+  .res .b10 .lb2 { margin-top: 12px; font-size: 32px; color: #51655b; text-align: center; }
+  .res .b10 .tr { margin-top: 12px; height: 38px; border-radius: 19px; background: #e3ece7; overflow: hidden; }
+  .res .b10 .tr i { display: block; height: 100%; width: 0; border-radius: 19px; background: #f59e0b; }
   .passo { position: absolute; left: 80px; right: 80px; display: flex; align-items: center; gap: 34px; padding: 34px 40px; border-radius: 40px; background: rgba(240,250,244,.07); border: 3px solid rgba(240,250,244,.25); }
   .passo .n { flex: none; width: 124px; height: 124px; border-radius: 50%; background: var(--sinal); color: #052e1f; display: flex; align-items: center; justify-content: center; font-size: 78px; font-weight: 900; }
   .passo b { display: block; font-size: 54px; font-weight: 900; letter-spacing: -.02em; line-height: 1.08; }
@@ -61,7 +67,7 @@
   .res { position: absolute; left: 120px; right: 120px; top: 330px; padding: 40px 40px 44px; border-radius: 44px; background: #fff; color: #12241c; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
   .res small { display: block; font-family: 'DM Mono', monospace; font-size: 28px; letter-spacing: .1em; text-transform: uppercase; color: #51655b; }
   .res b.t { display: block; margin-top: 10px; font-size: 48px; font-weight: 900; }
-  .res .val { display: block; margin-top: 14px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 150px; letter-spacing: -.06em; color: #047857; line-height: 1; white-space: nowrap; }
+  .res .val { display: block; margin-top: 14px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 112px; letter-spacing: -.06em; color: #047857; line-height: 1; white-space: nowrap; }
   .res .btn { display: inline-block; margin-top: 30px; padding: 22px 60px; border-radius: 99px; background: #059669; color: #fff; font-size: 50px; font-weight: 900; }
   .res .ex { margin-top: 20px; font-size: 28px; color: #51655b; }
   .gol { position: absolute; left: 90px; right: 90px; padding: 36px 40px; border-radius: 36px; display: flex; align-items: center; gap: 30px; font-size: 52px; font-weight: 900; line-height: 1.1; }
@@ -94,42 +100,44 @@
   <div class="cena" id="c1">
     <div class="pergunta">O novo app da Caixa acha <em>dinheiro esquecido</em>?</div>
     <div class="tel" id="tel"><div class="in"><span class="lupa" id="lupa">🔍</span><small>Saldo · exemplo</small><b class="v" id="tv">R$ 312,40</b><small>conta e poupança na Caixa</small></div></div>
-    <div class="chip2 el" id="ch1" style="top:1240px;"><span>só mostra o que está na Caixa</span></div>
+    <div class="chip2 el" id="ch1" style="top:1240px;"><span>são saldos das suas contas</span></div>
   </div>
 
   <!-- 2. MANCHETES + O CAMINHO OFICIAL -->
   <div class="cena" id="c2">
     <div class="pilha">
-      <div class="card el" id="m1"><div class="bar">O Tempo</div><div class="corpo"><b>É possível encontrar dinheiro esquecido no novo app da Caixa?</b><small>24/11/2026</small></div></div>
-      <div class="card el" id="m2"><div class="bar">Exame</div><div class="corpo"><b>Novo app da Caixa vira caça a “dinheiro esquecido”</b><small>novembro/2026</small></div></div>
+      <div class="card el" id="m1"><div class="bar">Tecnoblog</div><div class="corpo"><b>Novo app da Caixa revela dinheiro esquecido por clientes</b><small>01/12/2026</small></div></div>
+      <div class="card el" id="m2"><div class="bar">Agência Brasil</div><div class="corpo"><b>Dinheiro esquecido no sistema financeiro ultrapassa R$ 6 bilhões</b><small>10/11/2026</small></div></div>
     </div>
-    <div class="oficial el" id="of"><div class="rot">O caminho oficial</div><b>Valores a Receber<br>Banco Central</b><span class="gr">GRÁTIS</span></div>
+    <div class="oficial el" id="of"><div class="rot">O caminho oficial</div><b>Valores a Receber<br>Banco Central</b><span class="gr">GRATUITO</span><div class="peq">R$ 6,03 bi a receber · dados do BC de 10/11/2026</div></div>
   </div>
 
   <!-- 3. PASSO A PASSO -->
   <div class="cena" id="c3">
-    <div class="passo el" id="p1" style="top:250px;"><div class="n">1</div><div><b>Site do Banco Central</b><small>Valores a Receber</small></div></div>
-    <div class="passo el" id="p2" style="top:580px;"><div class="n">2</div><div><b>Login com gov.br</b><small>a sua conta</small></div></div>
-    <div class="passo el" id="p3" style="top:910px;"><div class="n">3</div><div><b>Digite o seu CPF</b><small>e confira</small></div></div>
+    <div class="passo el" id="p1" style="top:250px;"><div class="n">1</div><div><b>Site do Banco Central</b><small>valoresareceber.bcb.gov.br</small></div></div>
+    <div class="passo el" id="p2" style="top:580px;"><div class="n">2</div><div><b>CPF e data de nascimento</b><small>para consultar</small></div></div>
+    <div class="passo el" id="p3" style="top:910px;"><div class="n">3</div><div><b>Tem valor? Peça a devolução</b><small>conta gov.br + chave Pix</small></div></div>
   </div>
 
-  <!-- 4. RESULTADO -->
+  <!-- 4. QUANTO JÁ VOLTOU -->
   <div class="cena" id="c4">
-    <div class="res el" id="rs"><small>Valores a receber</small><b class="t">Você tem dinheiro parado</b><span class="val" id="rv">R$ 0,00</span><span class="btn">Pedir resgate</span><div class="ex">valor de exemplo</div></div>
+    <div class="res el" id="rs"><small>Já devolvido desde 2022</small><span class="val" id="rv">R$ 0,00 bi</span><b class="t">a 44,9 milhões de beneficiários</b>
+      <div class="b10"><div class="lb">69,5% dos valores: até R$ 10</div><div class="tr"><i id="i10"></i></div><div class="lb2">a maioria é pouco, mas vale conferir</div></div>
+      <div class="ex">Dados do Banco Central, divulgados em 10/11/2026</div></div>
   </div>
 
   <!-- 5. GOLPE -->
   <div class="cena" id="c5">
-    <div class="gol g-ruim el" id="g1" style="top:290px;"><div class="ic">✕</div><div>Taxa para liberar o dinheiro<small>quem pede é golpe</small></div></div>
-    <div class="carimbo el" id="cg" style="top:610px;"><span>golpe</span></div>
-    <div class="gol g-bom el" id="g2" style="top:860px;"><div class="ic">✓</div><div>Resgate pelo canal oficial<small>é gratuito</small></div></div>
+    <div class="gol g-bom el" id="g2" style="top:290px;"><div class="ic">✓</div><div>Só o site oficial do BC<small>o Banco Central não manda link nem liga</small></div></div>
+    <div class="gol g-ruim el" id="g1" style="top:640px;"><div class="ic">✕</div><div>Taxa para liberar o dinheiro<small>o BC não cobra</small></div></div>
+    <div class="carimbo el" id="cg" style="top:950px;"><span>golpe</span></div>
   </div>
 
   <!-- 6. FECHO -->
   <div class="cena" id="c6">
     <div class="manda el" id="mn"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z" fill="#052e1f"/></svg></div><b>Manda pra quem<br>nunca conferiu</b></div>
     <div class="assina el" id="as"><img src="wordmark.svg" alt="Appliquei"><p>Mais contas assim: <em>siga o Appliquei</em></p></div>
-    <div class="aviso el" id="av">Conteúdo educacional, sem recomendação. Consulte apenas o site oficial do Banco Central; ninguém cobra para liberar valores. O app da Caixa mostra saldos nas contas da Caixa. Valores de exemplo.</div>
+    <div class="aviso el" id="av">Conteúdo educacional, sem recomendação. Dados do Banco Central divulgados em 10/11/2026 (Agência Brasil): R$ 6,03 bi a receber e R$ 16,75 bi devolvidos desde 2022. Consulta e devolução são gratuitas; o BC não envia links nem cobra taxa. O app da Caixa mostra saldos das contas na Caixa.</div>
   </div>
 
   <div class="flash" id="fl"></div>
@@ -144,19 +152,12 @@
     $('malha').innerHTML = m.join('');
   })();
 
-  const NAR = [
-    [0.2, 4.6, "O novo app da Caixa acha dinheiro esquecido? Só em parte. Ele mostra o que está na Caixa."],
-    [4.9, 10.2, "Pra procurar em qualquer banco, o caminho oficial é outro: o Valores a Receber, do Banco Central. É de graça."],
-    [10.5, 18.8, "Passo um: entra no site do Banco Central. Passo dois: faz login com a conta gov.br. Passo três: coloca o seu CPF."],
-    [19.1, 24.6, "Se tiver dinheiro, aparece o valor e você pede o resgate ali mesmo."],
-    [24.9, 30.6, "E atenção: quem cobra taxa pra liberar esse dinheiro é golpe. O resgate é gratuito."],
-    [30.9, 35.0, "Manda pra quem nunca conferiu. E segue o Appliquei."]
-  ];
+  const NAR = [[0.2, 6.6, "O novo app da Caixa acha dinheiro esquecido? A Caixa diz que ele mostra o saldo das suas contas."], [6.9, 14.2, "Pra procurar em qualquer banco, o caminho é o Valores a Receber, do Banco Central. São seis bilhões ainda sem dono."], [14.5, 23.6, "É de graça: site do Banco Central, CPF e data de nascimento. Tem valor? Pede a devolução com gov.br e chave Pix."], [23.9, 30.35, "Desde dois mil e vinte e dois, mais de dezesseis bilhões já voltaram. A maioria é pouco, mas vale conferir."], [30.65, 37.65, "Cuidado: o Banco Central não manda link, não liga e não cobra taxa. Quem pede pagamento é golpe."], [37.95, 40.9, "Manda pra quem nunca conferiu. E segue o Appliquei."]];
   const DUR = +(NAR[NAR.length - 1][1] + 0.9).toFixed(2);
   const CENAS = NAR.map((f, i) => ['c' + (i + 1), i === 0 ? 0 : f[0] - 0.15, i + 1 < NAR.length ? NAR[i + 1][0] - 0.15 : DUR + 0.2]);
   // segundo local (dentro da cena i) em que a palavra é dita
   // tempos reais de cada palavra (legenda.json, medidos no áudio da Sulafat)
-  const PAL = [];
+  const PAL = [[0, 0.24, "O"], [0, 0.417, "novo"], [0, 0.772, "app"], [0, 0.95, "da"], [0, 1.127, "Caixa"], [0, 1.482, "acha"], [0, 1.837, "dinheiro"], [0, 2.37, "esquecido?"], [0, 3.88, "A"], [0, 4.048, "Caixa"], [0, 4.383, "diz"], [0, 4.55, "que"], [0, 4.718, "ele"], [0, 5.053, "mostra"], [0, 5.388, "o"], [0, 5.555, "saldo"], [0, 5.89, "das"], [0, 6.058, "suas"], [0, 6.225, "contas."], [1, 6.94, "Pra"], [1, 7.102, "procurar"], [1, 7.589, "em"], [1, 7.751, "qualquer"], [1, 8.076, "banco,"], [1, 8.56, "o"], [1, 8.702, "caminho"], [1, 9.126, "é"], [1, 9.268, "o"], [1, 9.409, "Valores"], [1, 9.834, "a"], [1, 9.975, "Receber,"], [1, 10.6, "do"], [1, 10.776, "Banco"], [1, 11.128, "Central."], [1, 12.02, "São"], [1, 12.258, "seis"], [1, 12.496, "bilhões"], [1, 12.971, "ainda"], [1, 13.447, "sem"], [1, 13.684, "dono."], [2, 14.54, "É"], [2, 14.685, "de"], [2, 14.83, "graça:"], [2, 15.5, "site"], [2, 15.843, "do"], [2, 16.014, "Banco"], [2, 16.357, "Central,"], [2, 16.9, "CPF"], [2, 17.096, "e"], [2, 17.291, "data"], [2, 17.682, "de"], [2, 17.878, "nascimento."], [2, 19.26, "Tem"], [2, 19.4, "valor?"], [2, 20.26, "Pede"], [2, 20.762, "a"], [2, 21.012, "devolução"], [2, 22.015, "com"], [2, 22.266, "gov.br"], [2, 22.517, "e"], [2, 22.768, "chave"], [2, 23.269, "Pix."], [3, 23.94, "Desde"], [3, 24.251, "dois"], [3, 24.407, "mil"], [3, 24.562, "e"], [3, 24.718, "vinte"], [3, 25.029, "e"], [3, 25.184, "dois,"], [3, 25.46, "mais"], [3, 25.66, "de"], [3, 25.86, "dezesseis"], [3, 26.46, "bilhões"], [3, 26.86, "já"], [3, 27.06, "voltaram."], [3, 28.2, "A"], [3, 28.367, "maioria"], [3, 28.7, "é"], [3, 28.867, "pouco,"], [3, 29.38, "mas"], [3, 29.53, "vale"], [3, 29.83, "conferir."], [4, 30.69, "Cuidado:"], [4, 31.53, "o"], [4, 31.954, "Banco"], [4, 32.803, "Central"], [4, 33.652, "não"], [4, 34.077, "manda"], [4, 34.926, "link,"], [4, 35.81, "não"], [4, 35.928, "liga"], [4, 36.163, "e"], [4, 36.281, "não"], [4, 36.399, "cobra"], [4, 36.634, "taxa."], [4, 37.03, "Quem"], [4, 37.084, "pede"], [4, 37.192, "pagamento"], [4, 37.408, "é"], [4, 37.462, "golpe."], [5, 37.99, "Manda"], [5, 38.301, "pra"], [5, 38.457, "quem"], [5, 38.612, "nunca"], [5, 38.923, "conferiu."], [5, 39.85, "E"], [5, 39.99, "segue"], [5, 40.27, "o"], [5, 40.41, "Appliquei."]];
   const limpa = (w) => w.toLowerCase().replace(/[^a-zà-ú0-9]/g, '');
   function quando(i, palavra) {
     const ws = palavra.split(' ').map(limpa).filter(Boolean);
@@ -200,7 +201,7 @@
       $('lupa').style.left = (40 + 380 * (0.5 + 0.5 * s)) + 'px';
       $('lupa').style.transform = `rotate(${(s * 12).toFixed(1)}deg) scale(${1 + 0.06 * Math.sin(lt * 5)})`;
       $('tel').style.transform = `translateY(${(1 - easeBack(prog(lt, 0, 0.5))) * 40}px)`;
-      surge($('ch1'), lt, q('Ele mostra'), 0.4, 20);
+      surge($('ch1'), lt, q('mostra o saldo'), 0.4, 20);
     }
     if (id === 'c2') {
       surge($('m1'), lt, 0.1, 0.4, 30);
@@ -208,19 +209,21 @@
       surge($('of'), lt, q('Valores a Receber'), 0.45, 40);
     }
     if (id === 'c3') {
-      surge($('p1'), lt, q('Passo um'), 0.4, 30);
-      surge($('p2'), lt, q('Passo dois'), 0.4, 30);
-      surge($('p3'), lt, q('Passo três'), 0.4, 30);
+      surge($('p1'), lt, q('site do Banco Central'), 0.4, 30);
+      surge($('p2'), lt, q('CPF'), 0.4, 30);
+      surge($('p3'), lt, q('Tem valor'), 0.4, 30);
     }
     if (id === 'c4') {
       surge($('rs'), lt, 0.1, 0.4, 40);
-      const a = q('aparece o valor');
-      $('rv').textContent = 'R$ ' + (187.42 * easeOut(prog(lt, a, a + 0.9))).toFixed(2).replace('.', ',');
+      const a = q('mais de dezesseis');
+      $('rv').textContent = 'R$ ' + (16.75 * easeOut(prog(lt, a, a + 1.0))).toFixed(2).replace('.', ',') + ' bi';
+      const m = q('A maioria');
+      $('i10').style.width = (69.5 * easeOut(prog(lt, m, m + 0.9))) + '%';
     }
     if (id === 'c5') {
-      surge($('g1'), lt, q('cobra taxa'), 0.4, 30);
+      surge($('g2'), lt, 0.1, 0.4, 30);
+      surge($('g1'), lt, q('não cobra taxa'), 0.4, 30);
       surge($('cg'), lt, q('é golpe'), 0.35, 0);
-      surge($('g2'), lt, q('O resgate'), 0.4, 30);
     }
     if (id === 'c6') {
       surge($('mn'), lt, 0.1, 0.4, 40);
