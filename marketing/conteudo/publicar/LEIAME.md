@@ -561,3 +561,9 @@ onde o painel reconhece o Reel); a assinatura vem depois.
 ## QUARTA 02/12 · Faltam 31 dias
 
 **19h · REEL** (Instagram, TikTok e YouTube Shorts) · "O novo app da Caixa acha dinheiro esquecido?" · `12-02-12-news-dinheiro-esquecido.mp4` e `-capa.png`. Textos das três redes em `../alcance/dinheiro-esquecido/pacote.md`. Antes de postar: abrir `valoresareceber.bcb.gov.br` e conferir.
+
+---
+
+## SEXTA 04/12 · Faltam 29 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "Janeiro chega com 3 contas de uma vez" (IPVA, IPTU e escola) · `13-04-12-contas-de-janeiro.mp4` e `-capa.png`. Textos das três redes em `../alcance/contas-janeiro/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de IPVA, IPTU e 13º só se confirma no ouvido).
