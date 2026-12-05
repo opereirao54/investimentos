@@ -4,9 +4,9 @@
 //
 // O gerador (scripts/lib/relatorio-pdf.js) roda o app numa sandbox e imprime
 // o documento que o app manda para a impressão, num Chromium. Este spec roda
-// onde o Chromium existe (job e2e do CI) e prova que sai um PDF A4, de uma
-// página, e que o texto do relatório está nele — o mesmo que o usuário vê no
-// app ao abrir o documento na página.
+// onde o Chromium existe (job e2e do CI) e prova que sai um PDF A4, de duas
+// páginas (Resumo do Patrimônio e Fluxo do mês), e que o texto do relatório
+// está nele — o mesmo que o usuário vê no app ao abrir o documento na página.
 
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
@@ -54,19 +54,21 @@ const CHAVES = {
   ]),
 };
 
-test('o relatório sai em PDF A4 de uma página, com o conteúdo do app', async ({ page }) => {
+test('o relatório sai em PDF A4 de duas páginas, com o conteúdo do app', async ({ page }) => {
   const { html } = await G.documentoDoRelatorio({ chaves: CHAVES, ym: YM });
   const pdf = await G.imprimirPdf(html, LAUNCH);
 
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-  // Uma página, tamanho A4 (595 x 842 pontos).
+  // Duas páginas, tamanho A4 (595 x 842 pontos).
   const bruto = pdf.toString('latin1');
-  expect(bruto.match(/\/Type\s*\/Page(?!s)/g) || []).toHaveLength(1);
+  expect(bruto.match(/\/Type\s*\/Page(?!s)/g) || []).toHaveLength(2);
   expect(bruto).toMatch(/\/MediaBox\s*\[\s*0\s+0\s+59[45](\.\d+)?\s+84[12](\.\d+)?\s*\]/);
 
   // O mesmo documento, na tela, tem o que o PDF imprimiu.
   await page.setContent(html);
-  await expect(page.locator('h1')).toHaveText('Relatório Mensal');
+  await expect(page.locator('h1')).toHaveText('Resumo do Patrimônio');
+  await expect(page.getByText('Onde está o seu dinheiro')).toBeVisible();
+  await expect(page.getByText('Fluxo do mês')).toBeVisible();
   await expect(page.getByText('Para onde foi o dinheiro')).toBeVisible();
   await expect(page.getByText('Termômetro financeiro')).toBeVisible();
 });

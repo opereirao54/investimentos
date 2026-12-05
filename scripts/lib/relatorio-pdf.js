@@ -33,6 +33,7 @@ const ORDEM_RELATORIO = [
   'web/appliquei-renda-fixa.js',
   'web/appliquei-previdencia.js',
   'web/appliquei-aba-dividendos.js',
+  'web/appliquei-rendimento.js',
   'web/appliquei-aba-controle-financeiro.js',
   'web/appliquei-relatorio-mensal.js',
   'web/appliquei-bens.js',
@@ -116,6 +117,14 @@ async function imprimirPdf(html, opcoes) {
   try {
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: 'load' });
+    // As fontes da marca vêm do Google Fonts: espera elas chegarem (até 5 s)
+    // antes de imprimir. Sem rede, o PDF sai com a fonte do sistema.
+    // (A condição vai como texto porque roda no navegador, não no Node.)
+    await page
+      .waitForFunction("!document.fonts || document.fonts.status === 'loaded'", null, {
+        timeout: 5000,
+      })
+      .catch(() => {});
     return await page.pdf({ preferCSSPageSize: true, printBackground: true });
   } finally {
     await browser.close();

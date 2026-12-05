@@ -49,7 +49,11 @@ test('o documento é o que o app manda imprimir: rmDocumentoImprimivel do mês',
   const app = carregarApp({}, G.ORDEM_RELATORIO, { storage: chaves, manterEstado: true });
   assert.equal(r.html, app.rmDocumentoImprimivel(YM));
   assert.match(r.html, /@page \{ size: A4 portrait; margin: 14mm 12mm; \}/);
-  assert.match(r.html, /<h1>Relatório Mensal<\/h1>/);
+  // Duas páginas: o Resumo do Patrimônio (h1) e o Fluxo do mês.
+  assert.match(r.html, /Relatório Mensal · /);
+  assert.match(r.html, /<h1>Resumo do Patrimônio<\/h1>/);
+  assert.match(r.html, /Fluxo do mês/);
+  assert.match(r.html, /Onde está o seu dinheiro/);
   assert.match(r.html, /Para onde foi o dinheiro/);
   assert.match(r.html, /Termômetro financeiro/);
   assert.equal(kpi(r.html, 'Entradas'), 'R$ 8.000,00');
