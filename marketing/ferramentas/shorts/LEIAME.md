@@ -53,6 +53,11 @@ python3 marketing/ferramentas/shorts/mixar-narracao.py /tmp/voz trilha.wav video
 A fala aparece no vídeo, 2 a 4 palavras por vez, com a palavra dita em verde.
 Os tempos saem do próprio áudio da narração (as pausas da fala acertam o
 relógio; dentro de cada trecho, as palavras se dividem pelas sílabas).
+O script reparte as palavras pelos trechos com voz por programação dinâmica: as
+sílabas por segundo têm de ficar parecidas entre os trechos, de preferência
+cortando na pontuação, e o fim de frase pede pausa (07/12: uma vírgula que a
+voz não pausou antes virava ponto de acerto no lugar errado, com a legenda ~1 s
+adiantada). Confira a saída (`palavra@tempo`) quando a frase tiver vírgula sem pausa.
 
 ```bash
 # depois do narrar-gemini.py (pasta /tmp/voz com partes.json e seg*.wav)

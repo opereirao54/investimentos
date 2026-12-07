@@ -567,3 +567,9 @@ onde o painel reconhece o Reel); a assinatura vem depois.
 ## SEXTA 04/12 · Faltam 29 dias
 
 **19h · REEL** (Instagram, TikTok e YouTube Shorts) · "Janeiro chega com 3 contas de uma vez" (IPVA, IPTU e escola) · `13-04-12-contas-de-janeiro.mp4` e `-capa.png`. Textos das três redes em `../alcance/contas-janeiro/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de IPVA, IPTU e 13º só se confirma no ouvido).
+
+---
+
+## SEGUNDA 07/12 · Faltam 26 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "IPVA à vista ou em 3 vezes?" (a diferença de R$ 72 no exemplo; sem Beto e Lia) · `14-07-12-ipva-vista-ou-parcelado.mp4` e `-capa.png`. Textos das três redes em `../alcance/ipva-vista-parcelado/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de "IPVA" e "Selic" só se confirma no ouvido; a tela da Selic mostra 13,75% a.a. em 07/12). Quarta 09/12, depois do Copom (~18h30): se a Selic mudar, comentar a atualização (texto no pacote).

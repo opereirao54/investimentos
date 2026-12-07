@@ -78,7 +78,7 @@ Três Reels por semana, às 19h, **sempre com a contagem regressiva** (selo
 | seg 30/11 | 33     | Explica   | Como dividir o salário: regra 50-30-20 (R$ 2.500 em 3 potes; troca do "Pague-se primeiro", que repetia 06/11, pelo fundador; `alcance/regra-50-30-20`, Beto e Lia, voz Sulafat, 40 s, equipe) | ✅     |
 | qua 02/12 | 31     | News      | O novo app da Caixa acha dinheiro esquecido? O caminho oficial é o Valores a Receber do BC (pauta pelo Google Trends, sem Beto e Lia; `alcance/dinheiro-esquecido`, voz Charon, 42 s) | ✅     |
 | sex 04/12 | 29     | Explica   | As contas de janeiro que você esquece em dezembro: IPVA, IPTU e escola = R$ 5.700 no exemplo; Beto gasta o 13º e cai no rotativo, Lia separa o pote de janeiro, sem 13º: ÷ 12 = R$ 475/mês (fundador escolheu em 04/12; `alcance/contas-janeiro`, voz Sulafat, 44 s, pauteiro e algoritmo) | ✅     |
-| seg 07/12 | 26     | Explica   | R$ 30 por mês ou R$ 300 no anual? (`alcance/mensal-ou-anual`, longe do parcelado)                                                                                                                                                                                                                                                                 | ✅     |
+| seg 07/12 | 26     | Explica   | IPVA à vista ou em 3 vezes? A diferença é de R$ 72 no exemplo (SP, 3% de desconto contra a Selic; sem Beto e Lia; fundador escolheu em 07/12; `alcance/ipva-vista-parcelado`, voz Charon, 43 s, pauteiro e algoritmo; **perto do "Parcelado ou à vista?" de 28/10; 2º IPVA em 4 dias**) | ✅     |
 | qua 09/12 | 24     | News      | assunto da semana (Copom de dezembro, se for nessa semana)                                                                                                                                                                                                                                                                                        | 🆕     |
 | sex 11/12 | 22     | Explica   | Financiou um carro de R$ 80 mil? Você paga um carro e meio (adiado de 04/12; as contas de janeiro foram ao ar em 04/12) | 🆕     |
 | seg 14/12 | 19     | Explica   | Natal sem fatura em janeiro: o orçamento dos presentes                                                                                                                                                                                                                                                                                            | 🆕     |
@@ -97,7 +97,7 @@ Três Reels por semana, às 19h, **sempre com a contagem regressiva** (selo
 
 **Reserva (saíram da grade de 5 por semana):** Pague-se primeiro: guardar no dia 1 ou no dia 30? (saiu de 30/11; perto do 06/11) · R$ 100 de 2016 valem quanto
 hoje? (regra dos 72 da inflação; bom para um News de IPCA) · Quanto tempo até
-os primeiros R$ 100 mil · Alugar ou comprar? A regra do 0,5%.
+os primeiros R$ 100 mil · Alugar ou comprar? A regra do 0,5%. · R$ 30 por mês ou R$ 300 no anual? (`alcance/mensal-ou-anual`, pronto desde 28/11 com Caio e Mateus e voz Charon; saiu da grade de 07/12 pelo IPVA; precisa de selo novo e da conferência dos 3,5% ao mês)
 
 **News:** o tema sai na véspera (terça), pela notícia econômica mais quente,
 sempre com "e o seu bolso com isso?". As pautas acima são as datas que já se
