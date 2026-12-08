@@ -20,7 +20,8 @@ Não publicar antes das 19h (o News de 06/11 saiu às 6h e chegou a 5 pessoas). 
    Se algo sair errado ou fora de sincronia, **não postar** e avisar.
 2. A 1ª linha da legenda do Instagram é a fala de abertura do vídeo. Conferir que está igual.
 3. "Carregar na qualidade mais alta" ligado (Instagram) e "Permitir upload em alta qualidade" (TikTok).
-4. Conferir que o filtro de palavras de 04/12 continua ligado nas três redes e acrescentar as 4 palavras novas (lista no fim deste pacote).
+4. As legendas são curtas de propósito: os detalhes (5 parcelas em SP, carro novo, outros estados) estão nas respostas prontas, para colar nos comentários.
+5. Conferir que o filtro de palavras de 04/12 continua ligado nas três redes e acrescentar as 4 palavras novas (lista no fim deste pacote).
 
 ---
 
@@ -36,30 +37,19 @@ Não publicar antes das 19h (o News de 06/11 saiu às 6h e chegou a 5 pessoas). 
 
 ```
 IPVA à vista ou em 3 vezes? Neste exemplo, a diferença é de R$ 72. 🚗
-IPVA 2027 à vista ou parcelado: a conta da cota única com 3% de desconto (exemplo de SP), comparada com a Selic.
+IPVA 2027 à vista ou parcelado: o desconto da cota única contra a Selic.
 
-⚠️ R$ 2.400 é só o IPVA deste exemplo. O IPVA do seu carro depende do valor do carro, do estado e da alíquota.
+⚠️ R$ 2.400 é só o IPVA deste exemplo (carro de R$ 60 mil × 4%, alíquota de passeio em SP). O do seu carro depende do valor, do estado e da alíquota.
 
-A conta do exemplo (valores de exemplo):
-🚗 IPVA do exemplo: R$ 2.400 (carro de R$ 60 mil × 4%, alíquota de passeio em SP em 2026)
 💳 À vista, em janeiro, com 3% de desconto: R$ 2.328
-🗓️ Parcelado, sem desconto: 3 × R$ 800 (3 vezes é só um exemplo)
-Diferença: R$ 72.
+🗓️ Em 3 vezes, sem desconto: 3 × R$ 800 (exemplo; em SP pode ir a 5)
 
-O cálculo mostra: quem parcela e deixa o dinheiro rendendo a 1% ao mês (hipótese) junta cerca de R$ 23 e abre mão dos R$ 72 de desconto, ficando uns R$ 49 atrás de quem pagou à vista. É como se o desconto rendesse cerca de 3,1% ao mês, a taxa de empate.
-Regra de bolso: desconto ÷ tempo médio de antecipação. Aqui, 3% ÷ 1 mês.
-
-Para comparar: a Selic é a taxa básica de juros. Em 08/12/2026 ela está em 13,75% ao ano (decisão do Copom de 04/11/2026), perto de 1,08% ao mês, antes do imposto de renda. O Copom volta a decidir em 09/12, então esse número pode mudar.
-
-⚠️ Quando a conta vira ao contrário: se pagar à vista exigir empréstimo, cartão ou cheque especial, ou deixar você sem dinheiro no mês, o desconto deixa de valer.
-
-O que muda por estado: o 3% e as datas do exemplo são de SP, para carro usado (já emplacado): a cota única com desconto e a 1ª parcela vencem as duas em janeiro, por final de placa. Em SP, um IPVA de R$ 2.400 pode ser dividido em até 5 parcelas de R$ 480; com 5 parcelas, a taxa de empate cai para cerca de 1,55% ao mês, ainda acima da Selic. Carro novo em SP tem regra própria (prazos a partir da nota fiscal). Outros estados diferem: confira o seu na Secretaria da Fazenda.
+O desconto equivale a render cerca de 3% ao mês. A Selic (taxa básica) está em 13,75% ao ano em 08/12/2026, antes do IR; o Copom decide em 09/12. Se pagar à vista exigir empréstimo, a conta vira.
 
 Manda pra quem tem carro. 🔁
-
 ⏳ Faltam 25 dias para o lançamento do Appliquei. Segue pra não perder.
 
-Material educacional, não é recomendação financeira nem indicação de onde aplicar. Fontes: CNN Brasil (IPVA 2027 em SP, 09/11/2026; Copom e Selic, 04/11/2026). Contas: Appliquei.
+Educacional, não é recomendação financeira. Valores de exemplo; desconto e parcelas mudam por estado. Fontes: CNN Brasil (SP, 09/11/2026; Selic, 04/11/2026).
 
 #ipva2027 #ipva #cotaunica #educacaofinanceira #financaspessoais
 ```
@@ -83,7 +73,7 @@ Comentário fixado 2 (aviso de golpe):
 3. Colar a legenda, publicar e fixar o comentário.
 
 ```
-IPVA à vista ou em 3 vezes? Neste exemplo (IPVA 2027 em SP, carro de R$ 60 mil), a diferença é de R$ 72. O R$ 2.400 é só o IPVA do exemplo: o do seu carro depende do valor, do estado e da alíquota. Regra de bolso: desconto ÷ tempo médio de antecipação, aqui 3% ÷ 1 mês, perto de 3% ao mês, contra a Selic (taxa básica de juros) em 13,75% ao ano em 08/12/2026, antes do IR; o Copom decide de novo em 09/12. A conta vira ao contrário se pagar à vista exigir empréstimo. 3 vezes é só exemplo: em SP, R$ 2.400 pode ir a até 5 parcelas (empate ~1,55% ao mês, ainda acima da Selic). Desconto e regras mudam por estado; carro novo tem regra própria. Manda pra quem tem carro. ⏳ Faltam 25 dias para o lançamento do Appliquei. Segue pra não perder. Material educacional, não é recomendação financeira. Fontes: CNN Brasil (IPVA SP, 09/11/2026; Selic, 04/11/2026).
+IPVA à vista ou em 3 vezes? Neste exemplo (carro de R$ 60 mil, IPVA 2027 em SP), a diferença é de R$ 72. O R$ 2.400 é só o IPVA do exemplo: o do seu carro muda. O desconto de 3% equivale a render cerca de 3% ao mês; a Selic (taxa básica) está em 13,75% ao ano em 08/12/2026, antes do IR. Se pagar à vista exigir empréstimo, a conta vira. Desconto e parcelas mudam por estado. Manda pra quem tem carro. ⏳ Faltam 25 dias para o lançamento do Appliquei. Segue pra não perder. Educacional, não é recomendação financeira. Fonte: CNN Brasil.
 
 #ipva2027 #ipva #cotaunica #educacaofinanceira #financaspessoais
 ```
@@ -108,11 +98,11 @@ IPVA 2027 à vista ou parcelado? No exemplo, a diferença é de R$ 72 #shorts
 
 Descrição:
 ```
-IPVA 2027 à vista ou parcelado? Neste exemplo de São Paulo, a diferença é de R$ 72. IPVA de R$ 2.400 só neste exemplo (carro de R$ 60 mil × 4%, alíquota de passeio em SP em 2026; o IPVA do seu carro depende do valor, do estado e da alíquota): à vista em janeiro, com 3% de desconto na cota única, são R$ 2.328; em 3 parcelas de R$ 800, sem desconto, são R$ 2.400 (3 vezes é só um exemplo). O cálculo mostra que quem parcela e deixa o dinheiro rendendo a 1% ao mês (hipótese) junta cerca de R$ 23 e abre mão de R$ 72: fica uns R$ 49 atrás. O desconto equivale a cerca de 3,1% ao mês. Regra de bolso: desconto ÷ tempo médio de antecipação (3% ÷ 1 mês). Para comparar: a Selic, taxa básica de juros, está em 13,75% ao ano em 08/12/2026 (Copom de 04/11/2026), perto de 1,08% ao mês, antes do imposto de renda; o Copom volta a decidir em 09/12. Se pagar à vista exigir empréstimo ou deixar você sem dinheiro no mês, a conta vira ao contrário. Em SP, um IPVA de R$ 2.400 pode ser dividido em até 5 parcelas de R$ 480 (empate de cerca de 1,55% ao mês, ainda acima da Selic); carro novo tem regra própria; desconto e parcelas mudam por estado.
+IPVA 2027 à vista ou parcelado? Neste exemplo de São Paulo, a diferença é de R$ 72. IPVA de R$ 2.400 só neste exemplo (carro de R$ 60 mil × 4%; o IPVA do seu carro depende do valor, do estado e da alíquota): à vista em janeiro, com 3% de desconto, são R$ 2.328; em 3 parcelas de R$ 800 (exemplo; em SP pode ir a 5), são R$ 2.400. O desconto equivale a render cerca de 3% ao mês; a Selic, taxa básica de juros, está em 13,75% ao ano em 08/12/2026, antes do IR (o Copom decide em 09/12). Se pagar à vista exigir empréstimo ou deixar você sem dinheiro no mês, a conta vira.
 
 ⏳ Faltam 25 dias para o lançamento do Appliquei. Inscreva-se para a próxima conta.
 
-Material educacional, não é recomendação financeira nem indicação de onde aplicar. Valores de exemplo. Fontes: CNN Brasil (IPVA 2027 em SP, 09/11/2026; Copom e Selic, 04/11/2026). Contas: Appliquei.
+Material educacional, não é recomendação financeira. Fontes: CNN Brasil (IPVA SP, 09/11/2026; Selic, 04/11/2026).
 
 #ipva2027 #ipva #cotaunica #educacaofinanceira
 ```
