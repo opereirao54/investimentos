@@ -1,15 +1,16 @@
-# "IPVA à vista ou em 3 vezes?" (42,5 s) · Appliquei Explica
+# "IPVA à vista ou em 3 vezes?" (45 s) · Appliquei Explica
 
-Reel de **seg 07/12/2026** (faltam 26), 19h, Instagram, TikTok e YouTube Shorts.
+Reel de **ter 08/12/2026** (faltam 25), 19h, Instagram, TikTok e YouTube Shorts. **Adiado de 07/12:** a primeira
+versão não foi ao ar (o Instagram não mostra Reel de 07/12) e o fundador apontou um problema na fala (ver "O que mudou").
 Tema escolhido pelo fundador em 07/12, **sem Beto e Lia** (a conta fala sozinha; sem personagens).
 Voz **Charon**, sem vinheta, legenda sincronizada. Passou pelo pauteiro (`equipe/pauteiro.md`)
 e pelo algoritmo (`equipe/algoritmo.md`) antes de ir ao ar.
 
-- `../../publicar/14-07-12-ipva-vista-ou-parcelado.mp4`: **o arquivo para postar** (capa no 1º
-  quadro, selo "Faltam 26 dias") e `-capa.png`.
+- `../../publicar/14-08-12-ipva-vista-ou-parcelado.mp4`: **o arquivo para postar** (capa no 1º
+  quadro, selo "Faltam 25 dias") e `-capa.png`.
 - `pacote.md`: textos das três redes, comentários fixados, filtro de palavras, respostas prontas.
   `video.html` (animações presas aos tempos reais de cada palavra, `legenda.json`),
-  `narracao.json`, `narracao-charon-leitura.wav` (a leitura usada; `LEITURA=` refaz os cortes sem
+  `narracao.json`, `narracao-charon-leitura.wav` e `narracao-charon-frase2-leitura.wav` (a frase 2 regravada em 08/12, pausas longas encurtadas; as leituras usadas; `LEITURA=` refaz os cortes sem
   gastar cota), `trilha.wav` (`trilha-alcance.py --sem-moedas --sem-pops`), `capa.json`/`capa.png`.
 
 ## A conta (valores de exemplo)
@@ -21,7 +22,7 @@ e pelo algoritmo (`equipe/algoritmo.md`) antes de ir ao ar.
 | 3 × R$ 800 | exemplo; em SP esse IPVA pode ir a 5 × R$ 480 (empate ≈ 1,55% ao mês) | pauteiro [abri/conta] |
 | Taxa de empate (3 parcelas) | 3,13% ao mês | conta (valor presente das parcelas) |
 | Quem parcela e rende 1% ao mês | ≈ R$ 23 de rendimento; deixa R$ 72; fica ≈ R$ 49 atrás | conta (1% é hipótese dita na tela) |
-| Selic | 13,75% ao ano (Copom de 04/11/2026) = 1,08% ao mês, antes do IR; o Copom volta a decidir em 09/12 | CNN Brasil, Metrópoles [abri] |
+| Selic | 13,75% ao ano (Copom de 04/11/2026) = 1,08% ao mês, antes do IR; vale em 08/12, o Copom decide em 09/12 | CNN Brasil, Metrópoles [abri] |
 
 **Não confirmado** (só páginas oficiais resolvem; a rede da sessão não abre Sefaz, BC nem Planalto): causa da alta do IPVA no
 Google Trends hoje (por isso a legenda não diz "assunto do momento"), alíquota e UFESP de 2027, "mesmo dia" da cota
@@ -32,6 +33,8 @@ Google Trends hoje (por isso a legenda não diz "assunto do momento"), alíquota
 
 | Achado | O que foi feito |
 | --- | --- |
+| **Fundador (08/12): "o IPVA é R$ 2.400" parece valer para todo carro** | Fala regravada: "Num carro de sessenta mil reais, o IPVA a quatro por cento dá dois mil e quatrocentos"; tela com "carro de R$ 60 mil (exemplo)" no 1º quadro e a conta "R$ 60 mil × 4%" antes do R$ 2.400; ⚠️ "R$ 2.400 é só o IPVA deste exemplo" na legenda das três redes |
+| Selic "hoje" com data de 07/12 | tela e legendas passam para 08/12 (o valor não muda até o Copom de 09/12) |
 | Fala "renda fixa paga perto de um" fere a CVM (compara produto) | "A Selic hoje dá perto de um" + 13,75% ao ano e a data na tela (pauteiro) |
 | "Parcele" / "compensa" soam como ordem | "a conta vira" e "o desconto pesa mais" (pauteiro, algoritmo) |
 | Em SP o IPVA de R$ 2.400 pode ter 5 parcelas | "3 vezes (exemplo)" na tela; legenda e respostas prontas trazem os 5 × R$ 480 (empate 1,55%, ainda acima da Selic) |

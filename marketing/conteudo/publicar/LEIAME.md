@@ -570,6 +570,6 @@ onde o painel reconhece o Reel); a assinatura vem depois.
 
 ---
 
-## SEGUNDA 07/12 · Faltam 26 dias
+## TERÇA 08/12 · Faltam 25 dias
 
-**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "IPVA à vista ou em 3 vezes?" (a diferença de R$ 72 no exemplo; sem Beto e Lia) · `14-07-12-ipva-vista-ou-parcelado.mp4` e `-capa.png`. Textos das três redes em `../alcance/ipva-vista-parcelado/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de "IPVA" e "Selic" só se confirma no ouvido; a tela da Selic mostra 13,75% a.a. em 07/12). Quarta 09/12, depois do Copom (~18h30): se a Selic mudar, comentar a atualização (texto no pacote).
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "IPVA à vista ou em 3 vezes?" (a diferença de R$ 72 no exemplo; sem Beto e Lia; adiado de 07/12, que não foi ao ar) · `14-08-12-ipva-vista-ou-parcelado.mp4` e `-capa.png`. Textos das três redes em `../alcance/ipva-vista-parcelado/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de "IPVA" e "Selic" só se confirma no ouvido; a tela da Selic mostra 13,75% a.a. em 08/12). Quarta 09/12, depois do Copom (~18h30): se a Selic mudar, comentar a atualização (texto no pacote).

@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Appliquei Explica (≈43 s, 1080×1920): "IPVA à vista ou em 3 vezes? A diferença é de R$ 72".
-  Seg 07/12/2026, faltam 26. SEM Beto e Lia (pedido do fundador): quem fala é a conta.
+  Ter 08/12/2026 (adiado de 07/12), faltam 25. SEM Beto e Lia (pedido do fundador): quem fala é a conta.
   Exemplo: IPVA de R$ 2.400 (4% de um carro de R$ 60 mil, SP). À vista com 3% de desconto: R$ 2.328.
   Em 3 vezes: 3 × R$ 800, sem desconto. Quem parcela e rende 1% ao mês junta ≈ R$ 23 e deixa R$ 72
   de desconto: perde ≈ R$ 49. O desconto equivale a render ≈ 3% ao mês; a Selic hoje ≈ 1% ao mês (13,75% ao ano).
@@ -96,7 +96,7 @@
 
   <!-- 1. GANCHO: as duas opções e a diferença, desde o quadro 0 -->
   <div class="cena" id="c1">
-    <div class="regra-t"><small>IPVA 2027 · exemplo de SP</small><b style="font-size:116px;line-height:1.02;"><em>À vista</em><br>ou em <em>3 vezes</em>?</b></div>
+    <div class="regra-t"><small style="font-size:30px;">IPVA 2027 · carro de R$ 60 mil (exemplo)</small><b style="font-size:116px;line-height:1.02;"><em>À vista</em><br>ou em <em>3 vezes</em>?</b></div>
     <div class="opc a el" id="oa" style="left:70px;top:650px;"><small>À vista</small><span class="v">R$ 2.328</span><span class="s">com 3% de desconto</span></div>
     <div class="opc b el" id="ob" style="left:560px;top:650px;"><small>Em 3 vezes</small><span class="v">3 × R$ 800</span><span class="s">R$ 2.400, sem desconto</span></div>
     <div class="soma el" id="dl" style="top:1120px;"><small>a diferença no exemplo</small><span class="v" id="dlv" style="color:var(--ambar)">R$ 72</span></div>
@@ -104,14 +104,14 @@
 
   <!-- 2. A CONTA -->
   <div class="cena" id="c2">
-    <div class="soma el" id="t2" style="top:250px;"><small>SP · carro de R$ 60 mil a 4%</small></div>
-    <div class="conta el" id="cq" style="top:330px;">
+    <div class="soma el" id="t2" style="top:250px;"><small>carro de exemplo · alíquota de SP</small><span class="v" id="t2v" style="color:var(--tinta);font-size:100px;">R$ 60 mil × 4%</span></div>
+    <div class="conta el" id="cq" style="top:520px;">
       <div class="eq"><span>R$ 2.400</span> <span id="e2" style="color:var(--ambar);opacity:0">− 3%</span></div>
       <div class="rot">à vista · janeiro</div>
       <div class="tot" id="cqv" style="font-size:150px">R$ 2.400</div>
     </div>
-    <div class="parc" style="top:840px;"><div id="p1"><small>1ª · janeiro</small><b>R$ 800</b></div><div id="p2"><small>2ª parcela</small><b>R$ 800</b></div><div id="p3"><small>3ª parcela</small><b>R$ 800</b></div></div>
-    <div class="soma el" id="t3" style="top:1090px;"><small>3 vezes (exemplo) · total R$ 2.400</small></div>
+    <div class="parc" style="top:985px;"><div id="p1"><small>1ª · janeiro</small><b>R$ 800</b></div><div id="p2"><small>2ª parcela</small><b>R$ 800</b></div><div id="p3"><small>3ª parcela</small><b>R$ 800</b></div></div>
+    <div class="soma el" id="t3" style="top:1225px;"><small>3 vezes (exemplo) · total R$ 2.400</small></div>
   </div>
 
   <!-- 3. QUEM PARCELA -->
@@ -126,7 +126,7 @@
   <div class="cena" id="c4">
     <div class="regra-t" style="top:240px;"><small>Quem paga à vista</small><b id="g49" style="font-size:150px;color:var(--sinal);margin-top:14px;">+ R$ 0</b><small style="margin-top:6px;font-size:30px;">na frente, neste exemplo</small></div>
     <div class="regua el" id="r3" style="top:690px;"><div class="r">O desconto vale <span style="color:var(--sinal)">≈ 3% ao mês</span></div><div class="tr"><i id="i3" style="background:var(--sinal)"></i></div></div>
-    <div class="regua el" id="r4" style="top:890px;"><div class="r" style="font-size:34px">Selic 13,75% a.a. (07/12) <span style="color:var(--azul)">≈ 1% ao mês</span></div><div class="tr"><i id="i4" style="background:var(--azul)"></i></div></div>
+    <div class="regua el" id="r4" style="top:890px;"><div class="r" style="font-size:34px">Selic 13,75% a.a. (08/12) <span style="color:var(--azul)">≈ 1% ao mês</span></div><div class="tr"><i id="i4" style="background:var(--azul)"></i></div></div>
     <div class="conta el" id="rg" style="top:1100px;padding:26px 40px;"><div class="rot" style="margin-top:0">regra de bolso</div><div class="eq" style="font-size:64px;">3% ÷ 1 mês ≈ 3% ao mês</div><small>você adianta, em média, 1 mês</small></div>
   </div>
 
@@ -142,7 +142,7 @@
   <div class="cena" id="c6">
     <div class="manda el" id="mn"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z" fill="#052e1f"/></svg></div><b>Manda pra quem<br>tem carro</b></div>
     <div class="assina el" id="as"><img src="wordmark.svg" alt="Appliquei"><p>Mais contas assim: <em>siga o Appliquei</em></p></div>
-    <div class="aviso el" id="av">Educacional, não é recomendação financeira. Exemplo de SP: IPVA de R$ 2.400 (4% de R$ 60 mil), 3% de desconto à vista ou parcelas sem desconto. Selic: 13,75% ao ano em 07/12/2026, antes do IR; o Copom decide em 09/12. Desconto e parcelas variam por estado.</div>
+    <div class="aviso el" id="av">Educacional, não é recomendação financeira. Exemplo de SP: IPVA de R$ 2.400 (4% de R$ 60 mil), 3% de desconto à vista ou parcelas sem desconto. Selic: 13,75% ao ano em 08/12/2026, antes do IR; o Copom decide em 09/12. Desconto e parcelas variam por estado.</div>
   </div>
 
   <div class="flash" id="fl"></div>
@@ -157,11 +157,11 @@
     $('malha').innerHTML = m.join('');
   })();
 
-  const NAR = [[0.2, 5.45, "IPVA à vista ou em três vezes? Neste exemplo, a diferença é de setenta e dois reais."], [5.75, 14.7, "O IPVA é de dois mil e quatrocentos. À vista, em janeiro, com três por cento de desconto, são dois mil trezentos e vinte e oito. Em três vezes, oitocentos por mês."], [15.0, 22.2, "Quem parcela deixa o dinheiro rendendo: a um por cento ao mês, uns vinte e três reais. Mas o desconto era de setenta e dois."], [22.5, 30.6, "Neste exemplo, quem paga à vista fica uns quarenta e nove reais na frente. É como render três por cento ao mês; a Selic hoje dá perto de um."], [30.9, 38.5, "Se pagar à vista exigir empréstimo ou te deixar sem dinheiro no mês, a conta vira. O desconto muda por estado: confira o seu."], [38.8, 41.6, "Manda pra quem tem carro. E segue o Appliquei."]];
+  const NAR = [[0.2, 5.45, "IPVA à vista ou em três vezes? Neste exemplo, a diferença é de setenta e dois reais."], [5.75, 17.51, "Num carro de sessenta mil reais, o IPVA a quatro por cento dá dois mil e quatrocentos. À vista, em janeiro, com três por cento de desconto, são dois mil trezentos e vinte e oito. Em três vezes, oitocentos por mês."], [17.81, 24.99, "Quem parcela deixa o dinheiro rendendo: a um por cento ao mês, uns vinte e três reais. Mas o desconto era de setenta e dois."], [25.31, 33.44, "Neste exemplo, quem paga à vista fica uns quarenta e nove reais na frente. É como render três por cento ao mês; a Selic hoje dá perto de um."], [33.71, 41.35, "Se pagar à vista exigir empréstimo ou te deixar sem dinheiro no mês, a conta vira. O desconto muda por estado: confira o seu."], [41.61, 44.32, "Manda pra quem tem carro. E segue o Appliquei."]];
   const DUR = +(NAR[NAR.length - 1][1] + 0.9).toFixed(2);
   const CENAS = NAR.map((f, i) => ['c' + (i + 1), i === 0 ? 0 : f[0] - 0.15, i + 1 < NAR.length ? NAR[i + 1][0] - 0.15 : DUR + 0.2]);
   // tempos reais de cada palavra (legenda.json, medidos no áudio)
-  const PAL = [[0, 0.24, "IPVA"], [0, 0.668, "à"], [0, 0.882, "vista"], [0, 1.31, "ou"], [0, 1.524, "em"], [0, 1.738, "três"], [0, 1.952, "vezes?"], [0, 2.76, "Neste"], [0, 3.047, "exemplo,"], [0, 3.477, "a"], [0, 3.62, "diferença"], [0, 4.193, "é"], [0, 4.337, "de"], [0, 4.48, "setenta"], [0, 4.91, "e"], [0, 5.053, "dois"], [0, 5.197, "reais."], [1, 5.79, "O"], [1, 5.948, "IPVA"], [1, 6.265, "é"], [1, 6.423, "de"], [1, 6.582, "dois"], [1, 6.74, "mil"], [1, 6.898, "e"], [1, 7.057, "quatrocentos."], [1, 8.03, "À"], [1, 8.171, "vista,"], [1, 8.454, "em"], [1, 8.595, "janeiro,"], [1, 9.019, "com"], [1, 9.16, "três"], [1, 9.301, "por"], [1, 9.442, "cento"], [1, 9.725, "de"], [1, 9.866, "desconto,"], [1, 10.55, "são"], [1, 10.69, "dois"], [1, 10.83, "mil"], [1, 10.97, "trezentos"], [1, 11.39, "e"], [1, 11.53, "vinte"], [1, 11.81, "e"], [1, 11.95, "oito."], [1, 12.67, "Em"], [1, 12.86, "três"], [1, 13.05, "vezes,"], [1, 13.59, "oitocentos"], [1, 14.217, "por"], [1, 14.373, "mês."], [2, 15.04, "Quem"], [2, 15.191, "parcela"], [2, 15.643, "deixa"], [2, 15.945, "o"], [2, 16.095, "dinheiro"], [2, 16.548, "rendendo:"], [2, 17.4, "a"], [2, 17.554, "um"], [2, 17.709, "por"], [2, 17.863, "cento"], [2, 18.171, "ao"], [2, 18.326, "mês,"], [2, 18.62, "uns"], [2, 18.813, "vinte"], [2, 19.2, "e"], [2, 19.393, "três"], [2, 19.587, "reais."], [2, 20.22, "Mas"], [2, 20.362, "o"], [2, 20.503, "desconto"], [2, 20.928, "era"], [2, 21.211, "de"], [2, 21.352, "setenta"], [2, 21.777, "e"], [2, 21.918, "dois."], [3, 22.54, "Neste"], [3, 22.847, "exemplo,"], [3, 23.307, "quem"], [3, 23.46, "paga"], [3, 23.767, "à"], [3, 23.92, "vista"], [3, 24.227, "fica"], [3, 24.533, "uns"], [3, 24.687, "quarenta"], [3, 25.147, "e"], [3, 25.3, "nove"], [3, 25.607, "reais"], [3, 25.76, "na"], [3, 25.913, "frente."], [3, 26.72, "É"], [3, 26.882, "como"], [3, 27.205, "render"], [3, 27.529, "três"], [3, 27.691, "por"], [3, 27.853, "cento"], [3, 28.176, "ao"], [3, 28.338, "mês;"], [3, 28.92, "a"], [3, 29.08, "Selic"], [3, 29.4, "hoje"], [3, 29.72, "dá"], [3, 29.88, "perto"], [3, 30.2, "de"], [3, 30.36, "um."], [4, 30.94, "Se"], [4, 31.103, "pagar"], [4, 31.43, "à"], [4, 31.594, "vista"], [4, 31.921, "exigir"], [4, 32.411, "empréstimo"], [4, 33.065, "ou"], [4, 33.229, "te"], [4, 33.392, "deixar"], [4, 33.719, "sem"], [4, 33.883, "dinheiro"], [4, 34.373, "no"], [4, 34.537, "mês,"], [4, 34.88, "a"], [4, 35.016, "conta"], [4, 35.288, "vira."], [4, 36.12, "O"], [4, 36.25, "desconto"], [4, 36.64, "muda"], [4, 36.9, "por"], [4, 37.03, "estado:"], [4, 37.76, "confira"], [4, 38.168, "o"], [4, 38.304, "seu."], [5, 38.84, "Manda"], [5, 39.131, "pra"], [5, 39.277, "quem"], [5, 39.423, "tem"], [5, 39.569, "carro."], [5, 40.36, "E"], [5, 40.509, "segue"], [5, 40.806, "o"], [5, 40.954, "Appliquei."]];
+  const PAL = [[0, 0.24, "IPVA"], [0, 0.668, "à"], [0, 0.882, "vista"], [0, 1.31, "ou"], [0, 1.524, "em"], [0, 1.738, "três"], [0, 1.952, "vezes?"], [0, 2.76, "Neste"], [0, 3.047, "exemplo,"], [0, 3.477, "a"], [0, 3.62, "diferença"], [0, 4.193, "é"], [0, 4.337, "de"], [0, 4.48, "setenta"], [0, 4.91, "e"], [0, 5.053, "dois"], [0, 5.197, "reais."], [1, 5.79, "Num"], [1, 5.972, "carro"], [1, 6.337, "de"], [1, 6.519, "sessenta"], [1, 7.066, "mil"], [1, 7.248, "reais,"], [1, 7.65, "o"], [1, 7.801, "IPVA"], [1, 8.103, "a"], [1, 8.254, "quatro"], [1, 8.557, "por"], [1, 8.708, "cento"], [1, 9.21, "dá"], [1, 9.38, "dois"], [1, 9.55, "mil"], [1, 9.72, "e"], [1, 9.89, "quatrocentos."], [1, 10.77, "À"], [1, 10.923, "vista,"], [1, 11.35, "em"], [1, 11.475, "janeiro,"], [1, 12.07, "com"], [1, 12.208, "três"], [1, 12.346, "por"], [1, 12.483, "cento"], [1, 12.759, "de"], [1, 12.897, "desconto,"], [1, 13.55, "são"], [1, 13.685, "dois"], [1, 13.82, "mil"], [1, 13.955, "trezentos"], [1, 14.36, "e"], [1, 14.495, "vinte"], [1, 14.765, "e"], [1, 14.9, "oito."], [1, 15.49, "Em"], [1, 15.675, "três"], [1, 15.86, "vezes,"], [1, 16.45, "oitocentos"], [1, 17.09, "por"], [1, 17.25, "mês."], [2, 17.85, "Quem"], [2, 18.001, "parcela"], [2, 18.453, "deixa"], [2, 18.755, "o"], [2, 18.905, "dinheiro"], [2, 19.358, "rendendo:"], [2, 20.21, "a"], [2, 20.364, "um"], [2, 20.519, "por"], [2, 20.673, "cento"], [2, 20.981, "ao"], [2, 21.136, "mês,"], [2, 21.43, "uns"], [2, 21.623, "vinte"], [2, 22.01, "e"], [2, 22.203, "três"], [2, 22.397, "reais."], [2, 23.03, "Mas"], [2, 23.172, "o"], [2, 23.313, "desconto"], [2, 23.738, "era"], [2, 24.021, "de"], [2, 24.162, "setenta"], [2, 24.587, "e"], [2, 24.728, "dois."], [3, 25.35, "Neste"], [3, 25.657, "exemplo,"], [3, 26.117, "quem"], [3, 26.27, "paga"], [3, 26.577, "à"], [3, 26.73, "vista"], [3, 27.037, "fica"], [3, 27.343, "uns"], [3, 27.497, "quarenta"], [3, 27.957, "e"], [3, 28.11, "nove"], [3, 28.417, "reais"], [3, 28.57, "na"], [3, 28.723, "frente."], [3, 29.53, "É"], [3, 29.692, "como"], [3, 30.015, "render"], [3, 30.339, "três"], [3, 30.501, "por"], [3, 30.663, "cento"], [3, 30.986, "ao"], [3, 31.148, "mês;"], [3, 31.73, "a"], [3, 31.89, "Selic"], [3, 32.21, "hoje"], [3, 32.53, "dá"], [3, 32.69, "perto"], [3, 33.01, "de"], [3, 33.17, "um."], [4, 33.75, "Se"], [4, 33.913, "pagar"], [4, 34.24, "à"], [4, 34.404, "vista"], [4, 34.731, "exigir"], [4, 35.221, "empréstimo"], [4, 35.875, "ou"], [4, 36.039, "te"], [4, 36.202, "deixar"], [4, 36.529, "sem"], [4, 36.693, "dinheiro"], [4, 37.183, "no"], [4, 37.347, "mês,"], [4, 37.69, "a"], [4, 37.826, "conta"], [4, 38.098, "vira."], [4, 38.93, "O"], [4, 39.06, "desconto"], [4, 39.45, "muda"], [4, 39.71, "por"], [4, 39.84, "estado:"], [4, 40.57, "confira"], [4, 40.978, "o"], [4, 41.114, "seu."], [5, 41.65, "Manda"], [5, 41.941, "pra"], [5, 42.087, "quem"], [5, 42.233, "tem"], [5, 42.379, "carro."], [5, 43.17, "E"], [5, 43.319, "segue"], [5, 43.616, "o"], [5, 43.764, "Appliquei."]];
   const limpa = (w) => w.toLowerCase().replace(/[^a-zà-ú0-9]/g, '');
   function quando(i, palavra) {
     const ws = palavra.split(' ').map(limpa).filter(Boolean);
@@ -211,7 +211,7 @@
     }
     if (id === 'c2') {
       surge($('t2'), lt, 0.05, 0.4, 20);
-      surge($('cq'), lt, 0.15, 0.4, 30);
+      surge($('cq'), lt, Math.max(0.3, q('dois mil e quatrocentos') - 0.1), 0.4, 30);
       const d = q('três por cento');
       $('e2').style.opacity = prog(lt, d, d + 0.3);
       const v = q('dois mil trezentos');
