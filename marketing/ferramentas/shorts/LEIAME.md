@@ -48,6 +48,14 @@ python3 marketing/ferramentas/shorts/mixar-narracao.py /tmp/voz trilha.wav video
   `LEITURA=<arquivo>` o script refaz cortes e entonação sem gastar cota.
 - A mixagem abaixa a trilha sob a voz e sai em ~-15 LUFS, pico abaixo de -2 dBFS.
 
+- **Duas travas da leitura (11/12/2026).** (1) `cortar` agora recusa leitura curta demais
+  (menos de 1 s para cada 22 caracteres): o Gemini leu o roteiro em metade do tempo e o corte por
+  proporção aceitou pedaços de 2 s para frases de 14 palavras; a leitura é pedida de novo.
+  (2) `apertar-pausas.py <pasta voz> <narracao.json>` encurta as pausas internas de 1 s ou mais
+  que o Gemini deixa entre frases da mesma cena (a 1,25x a cena ficava arrastada), usa velocidade
+  1,0 e refaz `partes.json` e as janelas do `narracao.json`. Rode depois de `narrar-gemini.py` e
+  antes de `legenda-tempos.py`.
+
 ## Legenda sincronizada (teste desde 18/11)
 
 A fala aparece no vídeo, 2 a 4 palavras por vez, com a palavra dita em verde.

@@ -126,6 +126,12 @@ def cortar(a, sr, n):
     if len(a) / sr > chars.sum() / 9:
         print(f'  leitura longa demais ({len(a) / sr:.0f} s para {chars.sum():.0f} caracteres)')
         return None
+    # O contrário (11/12): a leitura saiu com metade da duração esperada (o modelo
+    # pulou frases ou parou no meio) e o corte por proporção aceitou assim mesmo,
+    # entregando pedaços de 2 s para frases de 14 palavras.
+    if len(a) / sr < chars.sum() / 22:
+        print(f'  leitura curta demais ({len(a) / sr:.0f} s para {chars.sum():.0f} caracteres)')
+        return None
     pos = [0] + [p for p, _ in pausas] + [len(a)]
     dur_pausa = [0.0] + [d for _, d in pausas] + [0.0]
     # Ponto final no meio da frase ("Appliquei. Seu dinheiro…") vira pausa
