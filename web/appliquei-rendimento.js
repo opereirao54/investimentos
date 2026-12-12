@@ -156,6 +156,36 @@ function rendPosicaoEm(refMs) {
 }
 
 /**
+ * Valor de mercado de UMA posição (uma entrada de rendPosicaoEm) em refMs:
+ * { valor, estimado }. Separado de rendCarteiraEm para o relatório mensal
+ * valorar cada ativo e dividir o valor entre as instituições que o guardam.
+ */
+function rendValorPosicaoEm(ticker, p, refMs) {
+  if (!p || p.qtd <= 0) return { valor: 0, estimado: false };
+  var cat = p.categoria;
+  if (cat === 'previdencia' && typeof calcularSaldoPrevidencia === 'function') {
+    return { valor: calcularSaldoPrevidencia(ticker, refMs), estimado: false };
+  }
+  if (
+    (cat === 'renda_fixa' || cat === 'reserva_emergencia') &&
+    typeof valorAtualRendaFixa === 'function'
+  ) {
+    return { valor: valorAtualRendaFixa(ticker, cat, refMs), estimado: false };
+  }
+  var ativoMercado =
+    typeof mockAtivosMercado !== 'undefined'
+      ? mockAtivosMercado.find(function (a) {
+          return a.ticker === ticker;
+        })
+      : null;
+  var precoHoje = ativoMercado && ativoMercado.preco_atual > 0 ? ativoMercado.preco_atual : p.pm;
+  return {
+    valor: p.qtd * rendPrecoEm(ticker, refMs, precoHoje),
+    estimado: !rendTemHistorico(ticker),
+  };
+}
+
+/**
  * { investido, mercado, rendimento, estimado } da carteira inteira em refMs.
  *
  * `estimado` é true quando alguma posição de renda variável foi valorada pela
@@ -167,29 +197,9 @@ function rendCarteiraEm(refMs) {
   var mercado = 0;
   var estimado = false;
   Object.keys(r.posicao).forEach(function (ticker) {
-    var p = r.posicao[ticker];
-    if (p.qtd <= 0) return;
-    var cat = p.categoria;
-    if (cat === 'previdencia' && typeof calcularSaldoPrevidencia === 'function') {
-      mercado += calcularSaldoPrevidencia(ticker, refMs);
-      return;
-    }
-    if (
-      (cat === 'renda_fixa' || cat === 'reserva_emergencia') &&
-      typeof valorAtualRendaFixa === 'function'
-    ) {
-      mercado += valorAtualRendaFixa(ticker, cat, refMs);
-      return;
-    }
-    var ativoMercado =
-      typeof mockAtivosMercado !== 'undefined'
-        ? mockAtivosMercado.find(function (a) {
-            return a.ticker === ticker;
-          })
-        : null;
-    var precoHoje = ativoMercado && ativoMercado.preco_atual > 0 ? ativoMercado.preco_atual : p.pm;
-    if (!rendTemHistorico(ticker)) estimado = true;
-    mercado += p.qtd * rendPrecoEm(ticker, refMs, precoHoje);
+    var v = rendValorPosicaoEm(ticker, r.posicao[ticker], refMs);
+    mercado += v.valor;
+    if (v.estimado) estimado = true;
   });
   return {
     investido: r.investido,
