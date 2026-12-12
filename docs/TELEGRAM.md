@@ -221,13 +221,20 @@ O bot avisa sozinho, duas vezes por dia no máximo (uma mensagem por horário,
 juntando tudo). Tudo vem ligado; o usuário desliga pelo 🔕 de cada aviso, pelo
 botão **🔔 Alertas** ou mandando "parar alertas".
 
+Cobrança em dobro e conta que subiu de preço vêm do mesmo motor do app
+(`web/appliquei-insights.js`). O que o usuário dispensou no "O que notamos"
+(`appliquei_insights_dispensados`) não vira alerta.
+
 | Horário (Brasília) | Alerta                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | ☀️ ~7h             | conta vencendo hoje/amanhã · conta vencida: todo dia nos 3 primeiros dias, depois 1×/semana até 90 dias · com **✅ Já paguei** |
 | ☀️ ~7h             | fatura fechando em 1–2 dias · fatura vencendo hoje/amanhã (com ✅ Já paguei)                                                   |
 | ☀️ ~7h             | **sai antes de entrar**: o caixa projetado fica negativo nos próximos 10 dias                                                  |
+| ☀️ ~7h             | **cobrança em dobro**: o que sempre veio 1× por mês veio 2× (card "foi cobrada 2 vezes" do O que notamos), 1× por mês          |
 | 🌙 ~18h            | **limite de 60% da receita** (régua do termômetro do Controle), uma vez por faixa                                              |
+| 🌙 ~18h            | **limite por categoria** (o limite do "Seu plano do mês"): perto (variável em 80% do livre) e passou, 1× por mês cada          |
 | 🌙 ~18h            | ritmo: variáveis + cartão já passaram o mês anterior inteiro                                                                   |
+| 🌙 ~18h            | **conta que subiu de preço**: reajuste sustentado por 2 meses (card do O que notamos), 1× por preço novo                       |
 | 🌙 ~18h            | lembrete: 3 dias sem lançar nada                                                                                               |
 | 🌙 ~18h            | sonho conquistado                                                                                                              |
 

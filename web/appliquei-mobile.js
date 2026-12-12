@@ -1182,6 +1182,13 @@ function _mobPlanoNoCartao(d) {
 }
 
 /** Por categoria: a mesma linha do web (htmlListaCategorias), em valores redondos. */
+/** Assinaturas e contas fixas (o mesmo cartão do web, insightsUiAssinaturasHtml). */
+function _mobAssinaturas(d) {
+  if (typeof insightsUiAssinaturasHtml !== 'function') return '';
+  var html = insightsUiAssinaturasHtml({ ref: { ano: d.ano, mes: d.mes } });
+  return html ? '<div class="mi-card mi-assin">' + html + '</div>' : '';
+}
+
 function _mobCategorias(d) {
   if (typeof htmlListaCategorias !== 'function') return _mobComposicao(d.composicao);
   const g =
@@ -1307,6 +1314,7 @@ function mobRenderInicio(d) {
   //   2. Precisa de você       — contas a vencer e "O que notamos"
   //   3. Onde estou estourando — Por categoria, quem passou primeiro
   //   4. Como planejei a renda — Seu plano do mês
+  //   4b. O que se repete      — Assinaturas e contas fixas
   //   5. O que lancei          — Movimentações (mobInicioFim)
   const comp = document.getElementById('mobComposicao');
   if (comp) comp.innerHTML = _mobProximos(d.vencimentos, d.hojeStr, '');
@@ -1319,7 +1327,8 @@ function mobRenderInicio(d) {
         ? '<div class="mi-card mi-plano">' +
           htmlPlanoDoMes(planoDoMes(d.mes, d.ano), { curto: true }) +
           '</div>'
-        : '');
+        : '') +
+      _mobAssinaturas(d);
 
   const movs = _mobMovimentos(d.mes, d.ano);
   fim.innerHTML =

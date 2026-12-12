@@ -62,6 +62,11 @@ var INSIGHTS_LIMIARES = {
 
   // Aperto de caixa: horizonte olhado à frente.
   diasJanelaAperto: 45,
+
+  // Assinatura percebida (não marcada como fixa): quanto o preço pode variar
+  // e ainda ser "o mesmo preço". 2,5% cobre centavos de IOF e câmbio de
+  // serviço cobrado em dólar; combustível e mercado passam disso todo mês.
+  tolPrecoAssinatura: 0.025,
 };
 
 /** Categorias contábeis que representam saída de consumo. */
@@ -608,6 +613,264 @@ function insightsDuplicadas(transacoes, ref, opcoes) {
 }
 
 // ════════════════════════════════════════════════════════════
+// 4b. ASSINATURAS E CONTAS FIXAS — o que se repete todo mês
+// ════════════════════════════════════════════════════════════
+
+/**
+ * Nomes que denunciam assinatura mesmo fora da categoria "Lazer e
+ * Assinaturas". Já normalizados (minúscula, sem acento), casados por palavra
+ * inteira na descrição normalizada: "max" casa "HBO Max", não "maxima".
+ */
+var INSIGHTS_PALAVRAS_ASSINATURA = [
+  'assinatura',
+  'streaming',
+  'netflix',
+  'spotify',
+  'deezer',
+  'disney',
+  'hbo',
+  'max',
+  'globoplay',
+  'telecine',
+  'paramount',
+  'crunchyroll',
+  'mubi',
+  'prime video',
+  'amazon prime',
+  'youtube',
+  'apple',
+  'icloud',
+  'google one',
+  'chatgpt',
+  'openai',
+  'claude',
+  'microsoft',
+  'office',
+  'game pass',
+  'playstation plus',
+  'ps plus',
+  'nintendo',
+  'audible',
+  'kindle',
+  'ubook',
+  'skeelo',
+  'duolingo',
+  'canva',
+  'adobe',
+  'dropbox',
+  'academia',
+  'smart fit',
+  'smartfit',
+  'bluefit',
+  'gympass',
+  'wellhub',
+  'totalpass',
+  'ifood clube',
+  'uber one',
+  'meli',
+];
+
+/** "Notebook (3/10)": parcela de compra, que acaba — não é cobrança mensal. */
+function insightsEhParcela(t) {
+  return /\(\s*\d+\s*\/\s*\d+\s*\)/.test(String((t && t.descricao) || ''));
+}
+
+/** 'aaaa-mm' do mês anterior. */
+function insightsMesAnterior(chave) {
+  var p = String(chave).split('-');
+  var d = new Date(Number(p[0]), Number(p[1]) - 2, 1);
+  return insightsChaveMes(d.getFullYear(), d.getMonth());
+}
+
+/** Valor mais frequente de uma lista (empate: o que apareceu primeiro). */
+function insightsModa(lista) {
+  var cont = {};
+  var melhor = null;
+  (lista || []).forEach(function (v) {
+    if (v == null || v === '') return;
+    cont[v] = (cont[v] || 0) + 1;
+    if (melhor == null || cont[v] > cont[melhor]) melhor = v;
+  });
+  return melhor;
+}
+
+/**
+ * Patamares de preço de uma série: valores seguidos a até `tol` do primeiro
+ * valor do patamar ficam no mesmo. Assinatura tem um patamar (ou dois, se
+ * houve reajuste); combustível e mercado têm um por mês.
+ */
+function insightsPatamares(valores, tol) {
+  var niveis = [];
+  (valores || []).forEach(function (v) {
+    var n = niveis[niveis.length - 1];
+    if (n && Math.abs(v - n.ref) <= n.ref * tol) n.qtd++;
+    else niveis.push({ ref: v, qtd: 1 });
+  });
+  return niveis;
+}
+
+function insightsPareceAssinatura(g) {
+  if (
+    g.itens.some(function (t) {
+      return !!t.cartaoFixoMensal;
+    })
+  )
+    return true;
+  var cat = insightsModa(
+    g.itens.map(function (t) {
+      return t.categoriaDespesa;
+    })
+  );
+  if (cat === 'lazer') return true;
+  var norm = ' ' + g.chave + ' ';
+  return INSIGHTS_PALAVRAS_ASSINATURA.some(function (p) {
+    return norm.indexOf(' ' + p + ' ') >= 0;
+  });
+}
+
+/**
+ * Tudo o que se repete todo mês, com a soma por mês e por ano — o painel
+ * "Assinaturas e contas fixas".
+ *
+ * Entram dois tipos de grupo (o mesmo agrupamento por descrição dos outros
+ * detectores):
+ *   · DECLARADO: o usuário marcou como fixo (despesa fixa, "repetir todo mês",
+ *     fixo do cartão). Entra como está, mesmo com valor que varia (luz).
+ *   · PERCEBIDO: não está marcado, mas aparece UMA vez por mês, há
+ *     `minMesesRecorrencia` meses seguidos, sempre no mesmo preço (ou em dois
+ *     patamares, quando houve reajuste). É a assinatura esquecida: a régua é
+ *     mais dura que a de insightsRecorrentesOcultos de propósito, porque aqui
+ *     o erro aparece numa lista chamada "assinaturas" — mercado e combustível
+ *     se repetem todo mês, mas nunca no mesmo valor.
+ *
+ * Fica de fora: parcela de compra (acaba), e o que não cobrou no mês de
+ * referência nem no anterior (foi cancelado, ou ainda não começou).
+ *
+ * Assinatura × conta fixa: fixo do cartão, categoria "Lazer e Assinaturas" ou
+ * nome conhecido (INSIGHTS_PALAVRAS_ASSINATURA) é assinatura; o resto
+ * (aluguel, condomínio, plano de saúde, financiamento) é conta fixa. A soma das
+ * contas fixas pesa muito mais e engoliria a das assinaturas — por isso as
+ * duas aparecem separadas.
+ *
+ * Como os outros detectores, só descreve: não grava nada.
+ */
+function insightsAssinaturas(transacoes, ref, opcoes) {
+  var cfg = Object.assign({}, INSIGHTS_LIMIARES, opcoes || {});
+  var alvo = insightsChaveMes(ref.ano, ref.mes);
+  var anterior = insightsMesAnterior(alvo);
+  var lista = (transacoes || []).filter(function (t) {
+    return t && typeof t === 'object';
+  });
+
+  // Reajuste e duplicata do mês já têm detector: o painel só os aponta.
+  var reajustes = {};
+  insightsReajustes(lista, ref, cfg).forEach(function (r) {
+    reajustes[insightsNormalizarDescricao(r.rotulo)] = r;
+  });
+  var duplicadas = {};
+  insightsDuplicadas(lista, ref, cfg).forEach(function (d) {
+    duplicadas[insightsNormalizarDescricao(d.rotulo)] = d;
+  });
+
+  var itens = [];
+  insightsAgruparRecorrentes(lista).forEach(function (g) {
+    if (g.itens.some(insightsEhParcela)) return;
+    // Só o que já aconteceu: a despesa fixa marcada é lançada com meses de
+    // antecedência, e o futuro não diz se ela ainda está ativa.
+    var meses = g.mesesOrdenados.filter(function (m) {
+      return m <= alvo;
+    });
+    if (!meses.length) return;
+    var ultima = meses[meses.length - 1];
+    if (ultima !== alvo && ultima !== anterior) return;
+
+    var unit = meses.map(function (m) {
+      return g.unitarioPorMes[g.mesesOrdenados.indexOf(m)];
+    });
+    if (!(unit[unit.length - 1] > 0)) return;
+    var seguidos = insightsMesesConsecutivosFinais(meses);
+    var corrida = meses.slice(meses.length - seguidos);
+    var unitCorrida = unit.slice(unit.length - seguidos);
+
+    var origem;
+    if (g.declaradoFixo) {
+      origem = 'declarada';
+    } else {
+      if (seguidos < cfg.minMesesRecorrencia) return;
+      // Uma cobrança por mês (a do mês de referência pode ser a duplicada).
+      var umaPorMes = corrida.every(function (m, i) {
+        return g.meses[m].length === 1 || (i === corrida.length - 1 && duplicadas[g.chave]);
+      });
+      if (!umaPorMes) return;
+      if (insightsPatamares(unitCorrida, cfg.tolPrecoAssinatura).length > 2) return;
+      origem = 'percebida';
+    }
+
+    // Valor de hoje: o último preço, quando o valor anda em patamares (um só,
+    // ou dois depois de um reajuste); a mediana dos últimos seis meses, quando
+    // varia todo mês (conta de luz).
+    var recentes = unit.slice(-6);
+    var varia = insightsPatamares(recentes, cfg.tolPrecoAssinatura).length > 2;
+    var valorMensal = varia ? insightsMediana(recentes) : unit[unit.length - 1];
+
+    var rj = reajustes[g.chave] || null;
+    var dp = duplicadas[g.chave] || null;
+    itens.push({
+      chave: g.chave,
+      rotulo: g.rotulo,
+      tipo: insightsPareceAssinatura(g) ? 'assinatura' : 'conta_fixa',
+      origem: origem,
+      valorMensal: valorMensal,
+      anual: valorMensal * 12,
+      varia: varia,
+      desde: corrida[0],
+      ultima: ultima,
+      mesesSeguidos: seguidos,
+      categoriaDespesa: insightsModa(
+        g.itens.map(function (t) {
+          return t.categoriaDespesa;
+        })
+      ),
+      noCartao: g.itens.some(function (t) {
+        return t.categoria === 'cartao_credito';
+      }),
+      reajuste: rj ? { anterior: rj.anterior, pct: rj.pct, delta: rj.delta } : null,
+      duplicada: dp ? { ocorrencias: dp.ocorrencias, valor: dp.valor } : null,
+    });
+  });
+
+  itens.sort(function (a, b) {
+    return b.valorMensal - a.valorMensal;
+  });
+
+  function bloco(tipo) {
+    var doTipo = itens.filter(function (i) {
+      return i.tipo === tipo;
+    });
+    var mensal = doTipo.reduce(function (s, i) {
+      return s + i.valorMensal;
+    }, 0);
+    return { itens: doTipo, qtd: doTipo.length, mensal: mensal, anual: mensal * 12 };
+  }
+
+  var assinaturas = bloco('assinatura');
+  var contas = bloco('conta_fixa');
+  return {
+    ref: alvo,
+    itens: itens,
+    assinaturas: assinaturas,
+    contas: contas,
+    mensal: assinaturas.mensal + contas.mensal,
+    anual: assinaturas.anual + contas.anual,
+    percebidas: itens.filter(function (i) {
+      return i.origem === 'percebida';
+    }).length,
+    mesesDisponiveis: insightsMesesDisponiveis(lista),
+    minMesesRecorrencia: cfg.minMesesRecorrencia,
+  };
+}
+
+// ════════════════════════════════════════════════════════════
 // 5. APERTO DE CAIXA
 // ════════════════════════════════════════════════════════════
 
@@ -762,6 +1025,8 @@ var AppliqueiInsights = {
   reajustes: insightsReajustes,
   duplicadas: insightsDuplicadas,
   aperto: insightsAperto,
+  assinaturas: insightsAssinaturas,
+  ehParcela: insightsEhParcela,
   agruparRecorrentes: insightsAgruparRecorrentes,
   normalizarDescricao: insightsNormalizarDescricao,
   tokens: insightsTokens,

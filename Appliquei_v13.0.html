@@ -1296,7 +1296,9 @@
         .ctl-linha-extrato > .ctl-falta { flex: 1 1 300px; }
         .ctl-linha-fim > * { flex: 1 1 420px; }
         .ctl-linha-cat > .ctrl-cat-card { flex: 1.45 1 520px; }
-        .ctl-linha-cat > .ctrl-plano-card { flex: 1 1 380px; }
+        .ctl-linha-cat > .ctl-col-dir { flex: 1 1 380px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+        .ctl-col-dir > .ctrl-plano-card { flex: 0 0 auto; }
+        .ctl-col-dir > .ctrl-assin-card { flex: 1 1 auto; }
         .ctrl-cat-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
         .ctrl-cat-topo h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--cor-texto-principal); }
         .ctrl-cat-topo span { font-size: 12.5px; color: var(--cor-texto-mutado); }
@@ -1661,6 +1663,46 @@
         .mi-plano { padding: 16px; margin-bottom: 18px; }
         .ctrl-plano-card .plano-topo h3 { font-size: 16px; }
         .ctrl-plano-card .plano-leg { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 24px; }
+        /* Assinaturas e contas fixas (insightsUiAssinaturasHtml) — celular e web. */
+        .assin { display: flex; flex-direction: column; gap: 12px; }
+        .assin-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .assin-topo h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--cor-texto-principal); }
+        .ctrl-assin-card .assin-topo h3 { font-size: 16px; }
+        .assin-topo span { font-size: 12px; color: var(--cor-texto-mutado); }
+        .assin-totais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .assin-total { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--cor-superficie); min-width: 0; }
+        .assin-total > span { font-size: 12px; font-weight: 700; color: var(--cor-texto-secundario); }
+        .assin-total > b { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 17px; color: var(--cor-texto-principal); white-space: nowrap; }
+        .assin-total > b small { font-family: 'Figtree', sans-serif; font-size: 12px; color: var(--cor-texto-mutado); margin-left: 2px; }
+        .assin-total > em { font-style: normal; font-size: 11.5px; color: var(--cor-texto-mutado); }
+        .assin-total--destaque { background: rgba(16, 185, 129, .1); }
+        .assin-total--destaque > span { color: var(--cor-primaria); }
+        .assin-aviso { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--cor-bg-amber); color: var(--cor-txt-amber); font-size: 12.5px; line-height: 1.45; }
+        .assin-aviso > i { margin-top: 2px; }
+        .assin-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+        .assin-lista > li + li { border-top: 1px solid var(--cor-borda); }
+        .assin-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 9px 2px; border: 0; background: none; text-align: left; cursor: pointer; font-family: 'Figtree', sans-serif; color: inherit; }
+        .assin-item:hover .assin-nome > b { color: var(--cor-primaria); }
+        .assin-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .assin-nome > b { font-size: 14px; font-weight: 600; color: var(--cor-texto-principal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .assin-nome > small { font-size: 11.5px; color: var(--cor-texto-mutado); }
+        .assin-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+        .assin-tag { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+        .assin-tag--atencao { background: rgba(245, 158, 11, .16); color: var(--cor-txt-amber); }
+        .assin-tag--erro { background: var(--cor-bg-erro); color: var(--cor-txt-erro); }
+        .assin-tag--ok { background: rgba(16, 185, 129, .12); color: var(--cor-primaria); }
+        .assin-tag--neutro { background: var(--cor-superficie); color: var(--cor-texto-secundario); }
+        .assin-valor { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+        .assin-valor > b { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 14px; color: var(--cor-texto-principal); white-space: nowrap; }
+        .assin-valor > small { font-size: 11.5px; color: var(--cor-texto-mutado); white-space: nowrap; }
+        .assin-contas { border-top: 1px solid var(--cor-borda); }
+        .assin-contas > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; font: 600 13.5px 'Figtree', sans-serif; color: var(--cor-texto-secundario); }
+        .assin-contas > summary::-webkit-details-marker { display: none; }
+        .assin-contas > summary::after { content: '▾'; font-size: 13px; }
+        .assin-contas[open] > summary::after { content: '▴'; }
+        .assin-nada, .assin-vazio p { margin: 0; font-size: 13px; color: var(--cor-texto-secundario); line-height: 1.5; }
+        .assin-pe { margin: 0; font-size: 11.5px; color: var(--cor-texto-mutado); line-height: 1.45; }
+        .mi-assin { padding: 16px; margin-bottom: 18px; }
 
         /* Montagem do plano (abrirMontarPlano): painel no web, tela cheia no celular. */
         .pm-ov { position: fixed; inset: 0; z-index: 10005; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, .5); backdrop-filter: blur(3px); }
@@ -15923,8 +15965,16 @@
                     <div class="grafico-container" style="height:180px;margin-top:0;display:none;"><canvas id="graficoComposicao"></canvas></div>
                     <div style="display:none;" id="legendaPizzaVazia"></div>
                 </div>
-                <div class="card-container ctrl-plano-card ctl-web" style="margin-bottom:0; min-width: 0;">
-                    <div id="ctrlPlano"></div>
+                <!-- Coluna da direita: o plano e, abaixo dele, as assinaturas e
+                     contas fixas (insightsUiAssinaturasHtml) — a lista de
+                     categorias ao lado é longa e deixava este espaço vazio. -->
+                <div class="ctl-col-dir">
+                    <div class="card-container ctrl-plano-card ctl-web" style="margin-bottom:0; min-width: 0;">
+                        <div id="ctrlPlano"></div>
+                    </div>
+                    <div class="card-container ctrl-assin-card ctl-web" style="margin-bottom:0; min-width: 0;">
+                        <div id="ctrlAssinaturas"></div>
+                    </div>
                 </div>
             </div>
 
