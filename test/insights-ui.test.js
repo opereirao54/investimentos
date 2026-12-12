@@ -293,3 +293,42 @@ test('o card de aperto fala de ORDEM, não contradiz o saldo livre', () => {
   const rotulos = ap.prova.map((p) => p[0]).join(' | ');
   assert.ok(/Conta feita sobre/.test(rotulos), 'a prova não declara a base do cálculo');
 });
+
+// ════════════════════════════════════════════════════════════
+// Assinaturas e contas fixas (seção 8)
+// ════════════════════════════════════════════════════════════
+
+test('assinaturas: escapa a descrição, mostra os dois totais e aponta a esquecida', () => {
+  const { UI } = carregarUI();
+  const motor = require('../web/appliquei-insights.js');
+  const lanc = (desc, valor, mes, extra) =>
+    Object.assign({ id: desc + mes, descricao: desc, valor, ano: 2026, mes }, extra);
+  const tx = [];
+  for (let m = 3; m <= 8; m++) {
+    tx.push(
+      lanc('<b>Spotify</b>', 21.9, m, { categoria: 'cartao_credito', categoriaDespesa: 'lazer' })
+    );
+    tx.push(lanc('Aluguel', 2300, m, { categoria: 'despesa_fixa', groupId: 'g' }));
+  }
+  const r = motor.assinaturas(tx, { ano: 2026, mes: 8 });
+  const html = UI.assinaturasHtml({ r });
+  assert.ok(!html.includes('<b>Spotify</b>'), 'descrição do usuário entrou crua no HTML');
+  assert.ok(html.includes('&lt;b&gt;Spotify'), 'o escape não aconteceu');
+  assert.match(html, /Assinaturas · 1/);
+  assert.match(html, /Contas fixas · 1/);
+  assert.match(html, /não está marcada como fixa/);
+  assert.match(html, /1 cobrança se repete todo mês/);
+  assert.match(html, /Ver a conta fixa/);
+});
+
+test('assinaturas: sem histórico, diz quanto falta; com histórico e nada repetido, diz isso', () => {
+  const { UI } = carregarUI();
+  const curto = UI.assinaturasHtml({
+    r: { itens: [], mesesDisponiveis: 1, minMesesRecorrencia: 3 },
+  });
+  assert.match(curto, /Com mais 2 meses de lançamentos/);
+  const nada = UI.assinaturasHtml({
+    r: { itens: [], mesesDisponiveis: 6, minMesesRecorrencia: 3 },
+  });
+  assert.match(nada, /Nada se repete todo mês/);
+});

@@ -1,0 +1,341 @@
+<!doctype html>
+<!--
+  Appliquei Explica (≈41 s, 1080×1920): "As contas de janeiro que você esquece em dezembro".
+  Sex 04/12/2026, faltam 29. Exemplo: IPVA de um carro de R$ 60 mil a 4% (R$ 2.400), IPTU de
+  R$ 1.800 e escola de R$ 1.500 = R$ 5.700. Beto gasta o 13º e cai no rotativo; Lia separa o
+  pote de janeiro; sem 13º, R$ 5.700 ÷ 12 = R$ 475 por mês. Voz Sulafat, sem vinheta, número na
+  tela desde o quadro 0. A faixa de 1340 a 1520 fica vazia para a legenda sincronizada.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fontes.css">
+<style>
+  :root {
+    --campo1: #0b1410; --campo2: #0f1f18; --campo3: #112720;
+    --tinta: #f0faf4; --deck: #c8d6cf; --mudo: #9fb3aa;
+    --sinal: #34d399; --primaria: #059669; --ambar: #fbbf24; --vermelho: #f87171; --azul: #60a5fa;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--campo1); }
+  body { font-family: 'Figtree', sans-serif; -webkit-font-smoothing: antialiased; color: var(--tinta); }
+  .palco { position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background: linear-gradient(150deg, var(--campo1) 0%, var(--campo2) 50%, var(--campo3) 100%); }
+  .halo { position: absolute; inset: -20%;
+    background: radial-gradient(60% 40% at 80% 10%, rgba(16,185,129,.22), transparent 70%),
+                radial-gradient(40% 35% at 10% 90%, rgba(5,150,105,.18), transparent 70%); }
+  .malha { position: absolute; inset: 0; }
+  .cena { position: absolute; inset: 0; opacity: 0; }
+  .el { opacity: 0; }
+  .logo-fixo { position: absolute; left: 60px; top: 60px; width: 200px; z-index: 20; }
+  .serie { position: absolute; right: 150px; top: 60px; padding: 10px 20px; border-radius: 99px; border: 2px solid rgba(52,211,153,.45); background: rgba(52,211,153,.12);
+    font-family: 'DM Mono', monospace; font-size: 22px; letter-spacing: .12em; text-transform: uppercase; color: var(--sinal); z-index: 20; }
+  .barra-t { position: absolute; left: 0; bottom: 0; height: 8px; background: linear-gradient(90deg, var(--primaria), var(--sinal)); z-index: 30; }
+  .mono { font-family: 'DM Mono', monospace; font-weight: 500; letter-spacing: -.04em; }
+
+  /* título fixo da regra (cena 1) */
+  .regra-t { position: absolute; left: 0; right: 0; top: 230px; text-align: center; }
+  .regra-t small { display: block; font-family: 'DM Mono', monospace; font-size: 34px; letter-spacing: .18em; text-transform: uppercase; color: var(--mudo); }
+  .regra-t b { display: block; margin-top: 6px; font-size: 124px; font-weight: 900; letter-spacing: -.04em; line-height: 1; }
+  .regra-t b em { font-style: normal; color: var(--sinal); }
+
+  /* notificação do salário */
+  .notif { position: absolute; left: 90px; right: 90px; top: 500px; display: flex; align-items: center; gap: 30px; padding: 30px 36px; border-radius: 36px;
+    background: rgba(240,250,244,.95); color: #12241c; box-shadow: 0 30px 70px rgba(0,0,0,.45); }
+  .notif .ic { flex: none; width: 110px; height: 110px; border-radius: 28px; background: #059669; display: flex; align-items: center; justify-content: center; font-size: 62px; }
+  .notif small { display: block; font-family: 'DM Mono', monospace; font-size: 26px; letter-spacing: .08em; text-transform: uppercase; color: #51655b; }
+  .notif b { display: block; font-size: 40px; font-weight: 900; }
+  .notif .v { display: block; margin-top: 2px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 84px; letter-spacing: -.05em; color: #047857; line-height: 1; white-space: nowrap; }
+
+  /* três potes em colunas */
+  .potes { position: absolute; left: 70px; right: 70px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .pote { width: 290px; text-align: center; }
+  .pote .vidro { position: relative; height: 300px; border-radius: 30px 30px 50px 50px; border: 5px solid rgba(240,250,244,.45); background: rgba(240,250,244,.05); overflow: hidden; }
+  .pote .vidro:before { content: ''; position: absolute; left: -5px; right: -5px; top: -5px; height: 26px; border-radius: 14px; background: rgba(240,250,244,.45); z-index: 2; }
+  .pote .agua { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+  .pote .pct { position: absolute; left: 0; right: 0; top: 96px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 92px; letter-spacing: -.05em; z-index: 3; text-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .pote .val { margin-top: 18px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 54px; letter-spacing: -.04em; white-space: nowrap; }
+  .pote .nome { margin-top: 4px; font-size: 36px; font-weight: 900; color: var(--deck); }
+  .p50 .agua { background: linear-gradient(180deg, #60a5fa, #2563eb); }
+  .p30 .agua { background: linear-gradient(180deg, #fbbf24, #d97706); }
+  .p20 .agua { background: linear-gradient(180deg, #34d399, #059669); }
+  .p20 .val { color: var(--sinal); }
+
+  /* cena 2: os potes em linhas */
+  .linha { position: absolute; left: 70px; right: 70px; height: 290px; padding: 30px 36px; border-radius: 36px; background: rgba(240,250,244,.06); border: 3px solid rgba(240,250,244,.2); }
+  .linha .topo { display: flex; align-items: baseline; gap: 26px; }
+  .linha .pc { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 96px; letter-spacing: -.05em; line-height: 1; }
+  .linha .nm { font-size: 52px; font-weight: 900; }
+  .linha .rs { margin-left: auto; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 52px; color: var(--deck); }
+  .linha .itens { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 22px; }
+  .linha .it { padding: 10px 22px; border-radius: 99px; background: rgba(240,250,244,.08); border: 2px solid rgba(240,250,244,.25); font-size: 34px; font-weight: 800; color: var(--deck); opacity: 0; }
+  .linha .trilho { position: absolute; left: 36px; right: 36px; bottom: 26px; height: 18px; border-radius: 9px; background: rgba(240,250,244,.08); overflow: hidden; }
+  .linha .trilho i { display: block; height: 100%; width: 0; border-radius: 9px; }
+  .l50 { border-color: rgba(96,165,250,.55); } .l50 .pc { color: var(--azul); } .l50 .trilho i { background: var(--azul); }
+  .l30 { border-color: rgba(251,191,36,.55); } .l30 .pc { color: var(--ambar); } .l30 .trilho i { background: var(--ambar); }
+  .l20 { border-color: rgba(52,211,153,.6); } .l20 .pc { color: var(--sinal); } .l20 .trilho i { background: var(--sinal); }
+
+  /* personagens */
+  .quem { position: absolute; left: 90px; right: 90px; display: flex; align-items: center; gap: 30px; padding: 32px 40px; border-radius: 40px; }
+  .quem .av { flex: none; width: 120px; height: 120px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 64px; font-weight: 900; color: #052e1f; }
+  .quem b { display: block; font-size: 46px; font-weight: 900; }
+  .quem small { display: block; margin-top: 6px; font-size: 34px; color: var(--deck); }
+  .q-beto { background: rgba(248,113,113,.1); border: 3px solid rgba(248,113,113,.5); }
+  .q-beto .av { background: var(--vermelho); }
+  .q-lia { background: rgba(52,211,153,.12); border: 3px solid rgba(52,211,153,.55); }
+  .q-lia .av { background: var(--sinal); }
+
+  /* barras de régua (Beto e cena 5) */
+  .regua { position: absolute; left: 90px; right: 90px; }
+  .regua .r { display: flex; justify-content: space-between; align-items: baseline; font-size: 40px; font-weight: 900; margin-bottom: 14px; }
+  .regua .r span { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 52px; }
+  .regua .tr { position: relative; height: 76px; border-radius: 38px; background: rgba(240,250,244,.08); overflow: hidden; }
+  .regua .tr i { display: block; height: 100%; width: 0; border-radius: 38px; }
+  .regua .marca { position: absolute; top: -14px; bottom: -14px; width: 6px; margin-left: -3px; background: var(--tinta); border-radius: 3px; z-index: 2; }
+  .regua .marca-t { position: absolute; top: -56px; transform: translateX(-50%); font-family: 'DM Mono', monospace; font-size: 30px; color: var(--tinta); white-space: nowrap; }
+  .chip { position: absolute; left: 0; right: 0; text-align: center; }
+  .chip span { display: inline-block; padding: 14px 32px; border-radius: 20px; border: 3px solid rgba(240,250,244,.4); font-size: 44px; font-weight: 800; color: var(--deck); }
+  .chip.verm span { border-color: var(--vermelho); color: #fecaca; background: rgba(248,113,113,.1); }
+  .carimbo { position: absolute; left: 0; right: 0; text-align: center; }
+  .carimbo span { display: inline-block; padding: 12px 40px; border: 6px solid var(--vermelho); border-radius: 18px; color: var(--vermelho); font-size: 72px; font-weight: 900; text-transform: uppercase; transform: rotate(-4deg); }
+  .moto { position: absolute; font-size: 74px; }
+
+  /* Lia: a conta do ano */
+  .conta { position: absolute; left: 90px; right: 90px; padding: 40px 44px; border-radius: 40px; background: rgba(52,211,153,.08); border: 3px solid rgba(52,211,153,.55); box-shadow: 0 0 80px rgba(52,211,153,.14); text-align: center; }
+  .conta .eq { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 76px; letter-spacing: -.04em; color: var(--deck); }
+  .conta .rot { margin-top: 18px; font-family: 'DM Mono', monospace; font-size: 32px; letter-spacing: .16em; text-transform: uppercase; color: var(--mudo); }
+  .conta .tot { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 170px; letter-spacing: -.06em; color: var(--sinal); line-height: 1.05; white-space: nowrap; }
+  .conta small { display: block; font-size: 34px; color: var(--mudo); }
+  .meses { position: absolute; left: 90px; right: 90px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .meses span { padding: 14px 0; border-radius: 16px; text-align: center; font-family: 'DM Mono', monospace; font-size: 28px; background: rgba(52,211,153,.18); border: 2px solid rgba(52,211,153,.5); color: var(--tinta); opacity: 0; }
+
+  /* cena 5 */
+  .degraus { position: absolute; left: 90px; right: 90px; display: flex; align-items: flex-end; justify-content: center; gap: 26px; }
+  .degraus div { width: 230px; border-radius: 26px 26px 0 0; background: linear-gradient(180deg, rgba(52,211,153,.55), rgba(5,150,105,.25)); border: 3px solid rgba(52,211,153,.7); border-bottom: none;
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 56px; opacity: 0; }
+  .msg { position: absolute; left: 70px; right: 70px; padding: 40px 40px; border-radius: 40px; background: rgba(240,250,244,.06); border: 3px solid rgba(52,211,153,.5); text-align: center; }
+  .msg b { display: block; font-size: 60px; font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+  .msg b em { font-style: normal; color: var(--sinal); }
+
+  /* fecho */
+  .manda { position: absolute; left: 0; right: 0; top: 300px; text-align: center; }
+  .manda .ic { width: 170px; height: 170px; margin: 0 auto; border-radius: 44px; background: var(--sinal); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 70px rgba(52,211,153,.4); }
+  .manda .ic svg { width: 96px; height: 96px; margin-left: -8px; }
+  .manda b { display: block; margin-top: 34px; font-size: 64px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+  .assina { position: absolute; left: 0; right: 0; top: 760px; text-align: center; }
+  .assina img { width: 420px; }
+  .assina p { margin-top: 24px; font-size: 44px; font-weight: 800; color: var(--deck); }
+  .assina p em { font-style: normal; color: var(--sinal); }
+  .aviso { position: absolute; left: 80px; right: 80px; top: 1060px; padding: 22px 26px; border-radius: 22px; background: rgba(11,20,16,.9); border: 2px solid rgba(240,250,244,.35); text-align: center; font-size: 26px; line-height: 1.4; color: var(--tinta); }
+
+  /* contas de janeiro */
+  .bill { position: absolute; left: 90px; right: 90px; display: flex; align-items: center; gap: 26px; padding: 22px 34px; border-radius: 34px;
+    background: rgba(240,250,244,.95); color: #12241c; box-shadow: 0 26px 60px rgba(0,0,0,.45); }
+  .bill .ic { flex: none; width: 96px; height: 96px; border-radius: 26px; background: #059669; display: flex; align-items: center; justify-content: center; font-size: 56px; }
+  .bill small { display: block; font-family: 'DM Mono', monospace; font-size: 21px; letter-spacing: .03em; text-transform: uppercase; color: #51655b; }
+  .bill b { display: block; margin-top: 2px; font-size: 40px; font-weight: 900; }
+  .bill .v { margin-left: auto; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 62px; letter-spacing: -.05em; color: #b91c1c; white-space: nowrap; }
+  .soma { position: absolute; left: 90px; right: 90px; text-align: center; }
+  .soma small { display: block; font-family: 'DM Mono', monospace; font-size: 30px; letter-spacing: .16em; text-transform: uppercase; color: var(--mudo); }
+  .soma .v { display: block; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 150px; letter-spacing: -.06em; line-height: 1.05; color: var(--vermelho); white-space: nowrap; }
+  .lin2 { position: absolute; left: 70px; right: 70px; height: 190px; padding: 26px 36px; border-radius: 36px; background: rgba(240,250,244,.06); border: 3px solid rgba(240,250,244,.2); display: flex; align-items: center; gap: 28px; }
+  .lin2 .em { flex: none; font-size: 84px; }
+  .lin2 b { display: block; font-size: 64px; font-weight: 900; letter-spacing: -.03em; line-height: 1; }
+  .lin2 small { display: block; margin-top: 8px; font-size: 38px; color: var(--deck); }
+  .lin2 .rs { margin-left: auto; font-family: 'DM Mono', monospace; font-size: 34px; letter-spacing: .1em; text-transform: uppercase; color: var(--mudo); }
+  .pote.grande { position: absolute; left: 330px; width: 420px; }
+  .pote.grande .vidro { height: 400px; }
+  .pote.grande .pct { top: 130px; font-size: 100px; }
+  .pote.grande .val { font-size: 84px; margin-top: 22px; }
+  .flash { position: absolute; inset: 0; background: var(--campo1); opacity: 0; pointer-events: none; z-index: 25; }
+</style>
+</head>
+<body>
+<div class="palco" id="palco">
+  <div class="halo"></div>
+  <svg class="malha" id="malha" viewBox="0 0 1080 1920"></svg>
+  <img class="logo-fixo" id="logoFixo" src="wordmark.svg" alt="Appliquei">
+  <div class="serie" id="serie">Appliquei Explica</div>
+
+  <!-- 1. GANCHO: as três contas de janeiro e o total, desde o quadro 0 -->
+  <div class="cena" id="c1">
+    <div class="regra-t"><small>Janeiro de 2027 chega com</small><b style="font-size:108px;line-height:1.02;"><em>3 contas</em><br>de uma vez</b></div>
+    <div class="bill el" id="b1" style="top:570px;"><div class="ic">🚗</div><div><small>IPVA · SP: 4% de R$ 60 mil</small><b>Estado</b></div><span class="v">R$ 2.400</span></div>
+    <div class="bill el" id="b2" style="top:735px;"><div class="ic">🏠</div><div><small>IPTU · exemplo</small><b>Prefeitura</b></div><span class="v">R$ 1.800</span></div>
+    <div class="bill el" id="b3" style="top:900px;"><div class="ic">🎒</div><div><small>Escola · matrícula</small><b>Material escolar</b></div><span class="v">R$ 1.500</span></div>
+    <div class="soma" id="sm" style="top:1085px;"><small>Total em janeiro · exemplo</small><span class="v" id="smv">R$ 0</span></div>
+  </div>
+
+  <!-- 2. DE QUEM É CADA CONTA -->
+  <div class="cena" id="c2">
+    <div class="lin2 el" id="X1" style="top:270px;"><span class="em">🚗</span><div><b>IPVA</b><small>do estado</small></div><span class="rs">carro</span></div>
+    <div class="lin2 el" id="X2" style="top:500px;"><span class="em">🏠</span><div><b>IPTU</b><small>da prefeitura</small></div><span class="rs">imóvel</span></div>
+    <div class="lin2 el" id="X3" style="top:730px;"><span class="em">🎒</span><div><b>Escola</b><small>matrícula e material</small></div><span class="rs">filhos</span></div>
+    <div class="chip el" id="dc" style="top:1010px;"><span>💸 À vista, costuma ter desconto</span></div>
+    <div class="soma el" id="cf" style="top:1130px;"><small>datas e descontos variam: confira o seu estado e a sua prefeitura</small></div>
+  </div>
+
+  <!-- 3. BETO -->
+  <div class="cena" id="c3">
+    <div class="quem q-beto el" id="qb" style="top:250px;"><div class="av">B</div><div><b>Beto</b><small>gastou o 13º em dezembro</small></div></div>
+    <div class="regua el" id="rb1" style="top:610px;">
+      <div class="r">13º na conta <span id="vb1">100%</span></div>
+      <div class="tr"><i id="ib1" style="background:var(--sinal)"></i></div>
+    </div>
+    <div class="chip verm el" id="mi" style="top:830px;"><span>💳 não pagou a fatura toda</span></div>
+    <div class="conta el" id="ro" style="top:990px;border-color:rgba(248,113,113,.6);background:rgba(248,113,113,.08);box-shadow:0 0 80px rgba(248,113,113,.14);">
+      <div class="rot" style="margin-top:0">Juro médio do rotativo</div>
+      <div class="tot" id="rov" style="color:var(--vermelho)">0%</div>
+      <small>ao ano · média do Banco Central, set/2026</small>
+    </div>
+  </div>
+
+  <!-- 4. LIA -->
+  <div class="cena" id="c4">
+    <div class="quem q-lia el" id="ql" style="top:250px;"><div class="av">L</div><div><b>Lia</b><small>separou o pote de janeiro</small></div></div>
+    <div class="pote p20 grande el" id="pj" style="top:520px;"><div class="vidro"><div class="agua" id="wj"></div><div class="pct">JAN</div></div><div class="val" id="vj">R$ 0</div></div>
+    <div class="soma el" id="d13" style="top:1240px;"><small>2ª parcela do 13º: até sexta, 18/12</small></div>
+    <div class="chip el" id="av2" style="top:1130px;"><span style="border-color:var(--sinal);color:#bbf7d0;background:rgba(52,211,153,.1)">✓ pagou à vista</span></div>
+  </div>
+
+  <!-- 5. SEM 13º: DIVIDA POR DOZE -->
+  <div class="cena" id="c5">
+    <div class="meses" id="ms" style="top:290px;"><span>jan</span><span>fev</span><span>mar</span><span>abr</span><span>mai</span><span>jun</span><span>jul</span><span>ago</span><span>set</span><span>out</span><span>nov</span><span>dez</span></div>
+    <div class="conta el" id="ct" style="top:520px;">
+      <div class="eq">R$ 5.700 ÷ 12</div>
+      <div class="rot">por mês</div>
+      <div class="tot" id="ctv">R$ 0</div>
+      <small id="sr" style="opacity:0">e o próximo janeiro chega pago</small>
+    </div>
+  </div>
+
+  <!-- 6. FECHO -->
+  <div class="cena" id="c6">
+    <div class="manda el" id="mn"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z" fill="#052e1f"/></svg></div><b>Manda pra quem<br>leva susto em janeiro</b></div>
+    <div class="assina el" id="as"><img src="wordmark.svg" alt="Appliquei"><p>Mais contas assim: <em>siga o Appliquei</em></p></div>
+    <div class="aviso el" id="av">Conteúdo educacional, sem recomendação. Valores de exemplo: IPVA a 4% (alíquota de SP) de um carro de R$ 60 mil; alíquotas, datas e descontos variam por estado e prefeitura. Rotativo: média do Banco Central, setembro/2026. Personagens fictícios.</div>
+  </div>
+
+  <div class="flash" id="fl"></div>
+  <div class="barra-t" id="barraT"></div>
+</div>
+<script>
+  function $(id) { return document.getElementById(id); }
+  (function () {
+    const L = 1080, A = 1920, m = [];
+    for (let x = 60; x < L; x += 60) m.push(`<line x1="${x}" y1="0" x2="${x}" y2="${A}" stroke="#f0faf4" stroke-opacity=".03"/>`);
+    for (let y = 60; y < A; y += 60) m.push(`<line x1="0" y1="${y}" x2="${L}" y2="${y}" stroke="#f0faf4" stroke-opacity=".03"/>`);
+    $('malha').innerHTML = m.join('');
+  })();
+
+  const NAR = [[0.2, 8.1, "Janeiro chega com três contas: IPVA, IPTU e escola. No exemplo, cinco mil e setecentos reais."], [8.4, 16.0, "O IPVA vem do estado, o IPTU da prefeitura, e a escola pede matrícula e material. À vista, costuma ter desconto."], [16.3, 24.1, "O Beto gastou o 13º e, em janeiro, não pagou a fatura toda. O rotativo cobra mais de quatrocentos e cinquenta por cento ao ano."], [24.4, 30.45, "A Lia separou o pote de janeiro quando o 13º caiu: cinco mil e setecentos. E pagou à vista."], [30.75, 38.4, "Se o 13º já foi, divida por doze: são quatrocentos e setenta e cinco por mês. No ano que vem, janeiro chega pago."], [38.7, 42.9, "Manda pra quem sempre leva susto em janeiro. E segue o Appliquei."]];
+  const DUR = +(NAR[NAR.length - 1][1] + 0.9).toFixed(2);
+  const CENAS = NAR.map((f, i) => ['c' + (i + 1), i === 0 ? 0 : f[0] - 0.15, i + 1 < NAR.length ? NAR[i + 1][0] - 0.15 : DUR + 0.2]);
+  // segundo local (dentro da cena i) em que a palavra é dita
+  // tempos reais de cada palavra (legenda.json, medidos no áudio da Sulafat)
+  const PAL = [[0, 0.24, "Janeiro"], [0, 0.953, "chega"], [0, 1.429, "com"], [0, 1.667, "três"], [0, 1.904, "contas:"], [0, 2.6, "IPVA,"], [0, 3.4, "IPTU"], [0, 3.84, "e"], [0, 4.06, "escola."], [0, 5.34, "No"], [0, 5.475, "exemplo,"], [0, 6.04, "cinco"], [0, 6.467, "mil"], [0, 6.68, "e"], [0, 6.893, "setecentos"], [0, 7.747, "reais."], [1, 8.62, "O"], [1, 8.773, "IPVA"], [1, 9.078, "vem"], [1, 9.23, "do"], [1, 9.383, "estado,"], [1, 10.12, "o"], [1, 10.265, "IPTU"], [1, 10.555, "da"], [1, 10.7, "prefeitura,"], [1, 11.62, "e"], [1, 11.761, "a"], [1, 11.903, "escola"], [1, 12.327, "pede"], [1, 12.609, "matrícula"], [1, 13.175, "e"], [1, 13.316, "material."], [1, 14.16, "À"], [1, 14.313, "vista,"], [1, 14.78, "costuma"], [1, 15.234, "ter"], [1, 15.386, "desconto."], [2, 16.34, "O"], [2, 16.558, "Beto"], [2, 16.992, "gastou"], [2, 17.428, "o"], [2, 17.645, "13º"], [2, 17.863, "e,"], [2, 18.18, "em"], [2, 18.329, "janeiro,"], [2, 18.777, "não"], [2, 18.926, "pagou"], [2, 19.225, "a"], [2, 19.374, "fatura"], [2, 19.822, "toda."], [2, 20.54, "O"], [2, 20.688, "rotativo"], [2, 21.279, "cobra"], [2, 21.575, "mais"], [2, 21.723, "de"], [2, 21.87, "quatrocentos"], [2, 22.462, "e"], [2, 22.61, "cinquenta"], [2, 23.053, "por"], [2, 23.201, "cento"], [2, 23.497, "ao"], [2, 23.644, "ano."], [3, 24.64, "A"], [3, 24.812, "Lia"], [3, 24.984, "separou"], [3, 25.499, "o"], [3, 25.671, "pote"], [3, 26.014, "de"], [3, 26.186, "janeiro"], [3, 26.701, "quando"], [3, 27.045, "o"], [3, 27.216, "13º"], [3, 27.388, "caiu:"], [3, 27.82, "cinco"], [3, 28.15, "mil"], [3, 28.315, "e"], [3, 28.48, "setecentos."], [3, 29.38, "E"], [3, 29.54, "pagou"], [3, 29.86, "à"], [3, 30.02, "vista."], [4, 30.79, "Se"], [4, 31.078, "o"], [4, 31.366, "13º"], [4, 31.654, "já"], [4, 31.942, "foi,"], [4, 32.37, "divida"], [4, 32.85, "por"], [4, 33.01, "doze:"], [4, 33.49, "são"], [4, 33.657, "quatrocentos"], [4, 34.326, "e"], [4, 34.493, "setenta"], [4, 34.994, "e"], [4, 35.161, "cinco"], [4, 35.496, "por"], [4, 35.663, "mês."], [4, 36.19, "No"], [4, 36.318, "ano"], [4, 36.574, "que"], [4, 36.702, "vem,"], [4, 36.99, "janeiro"], [4, 37.521, "chega"], [4, 37.876, "pago."], [5, 38.74, "Manda"], [5, 39.1, "pra"], [5, 39.28, "quem"], [5, 39.46, "sempre"], [5, 39.82, "leva"], [5, 40.18, "susto"], [5, 40.54, "em"], [5, 40.72, "janeiro."], [5, 41.58, "E"], [5, 41.766, "segue"], [5, 42.137, "o"], [5, 42.323, "Appliquei."]];
+  const limpa = (w) => w.toLowerCase().replace(/[^a-zà-ú0-9]/g, '');
+  function quando(i, palavra) {
+    const ws = palavra.split(' ').map(limpa).filter(Boolean);
+    const L = PAL.filter((p) => p[0] === i);
+    for (let k = 0; k <= L.length - ws.length; k++)
+      if (ws.every((w, j) => limpa(L[k + j][2]) === w)) return L[k][1] - CENAS[i][1] - 0.1;
+    const [a, b, txt] = NAR[i], k = txt.indexOf(palavra);
+    return (a - CENAS[i][1]) + (k < 0 ? 0 : k / txt.length) * (b - a) - 0.1;
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+  const easeBack = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  function surge(el, lt, a, dur, dy) {
+    const p = easeBack(prog(lt, a, a + (dur || 0.4)));
+    el.style.opacity = clamp(p, 0, 1);
+    el.style.transform = `translateY(${(1 - p) * (dy == null ? 40 : dy)}px) scale(${0.85 + 0.15 * p})`;
+  }
+  const reais = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+
+  function render(t) {
+    for (const [id, a, b] of CENAS) {
+      const el = $(id);
+      const dentro = t >= a - 0.01 && t < b;
+      const fadeIn = id === 'c1' ? 1 : easeOut(prog(t, a, a + 0.25));
+      const fadeOut = 1 - prog(t, b - 0.2, b);
+      el.style.opacity = dentro ? Math.min(fadeIn, fadeOut) : 0;
+      el.style.display = dentro ? 'block' : 'none';
+      if (dentro) cenaExtra(id, t - a);
+    }
+    const fim = CENAS[CENAS.length - 1][1];
+    $('serie').style.opacity = t < fim ? 1 : 1 - prog(t, fim, fim + 0.3);
+    $('barraT').style.width = (clamp(t / DUR, 0, 1) * 1080).toFixed(1) + 'px';
+  }
+
+  function cenaExtra(id, lt) {
+    const q = (p) => quando(+id.slice(1) - 1, p);
+    if (id === 'c1') {
+      // quadro 0: as três contas caem e o total sobe até R$ 5.700
+      [['b1', 0.05], ['b2', 0.3], ['b3', 0.55]].forEach(([b, a]) => surge($(b), lt, a, 0.4, 50));
+      surge($('sm'), lt, 0.8, 0.4, 20);
+      $('smv').textContent = reais(5700 * easeOut(prog(lt, 0.8, 2.4)));
+      // a conta falada ganha destaque
+      [['b1', 'IPVA'], ['b2', 'IPTU'], ['b3', 'escola']].forEach(([b, w]) => {
+        const a = q(w), p = Math.sin(clamp((lt - a) / 0.6, 0, 1) * Math.PI);
+        $(b).style.boxShadow = `0 26px 60px rgba(0,0,0,.45), 0 0 0 ${(8 * p).toFixed(1)}px rgba(52,211,153,${(0.9 * p).toFixed(2)})`;
+      });
+      const c = q('cinco mil'), pc = Math.sin(clamp((lt - c) / 0.6, 0, 1) * Math.PI);
+      $('smv').style.transform = `scale(${1 + 0.08 * pc})`;
+    }
+    if (id === 'c2') {
+      [['X1', 'IPVA'], ['X2', 'IPTU'], ['X3', 'escola']].forEach(([x, w]) => surge($(x), lt, Math.max(0.05, q(w)), 0.4, 30));
+      surge($('dc'), lt, q('À vista'), 0.4, 20);
+      surge($('cf'), lt, q('desconto') + 0.2, 0.4, 10);
+    }
+    if (id === 'c3') {
+      surge($('qb'), lt, 0.1, 0.4, 40);
+      surge($('rb1'), lt, 0.5, 0.4, 20);
+      const g = q('gastou'), d = q('dezembro');
+      const p13 = 1 - easeOut(prog(lt, g, d + 0.3));
+      $('ib1').style.width = (100 * p13) + '%';
+      $('vb1').textContent = Math.round(100 * p13) + '%';
+      $('vb1').style.color = p13 < 0.02 ? 'var(--vermelho)' : 'var(--tinta)';
+      surge($('mi'), lt, q('não pagou'), 0.35, 20);
+      surge($('ro'), lt, q('rotativo'), 0.4, 30);
+      const a = q('mais de');
+      $('rov').textContent = (451.7 * easeOut(prog(lt, a, a + 2.4))).toFixed(1).replace('.', ',') + '%';
+    }
+    if (id === 'c4') {
+      surge($('ql'), lt, 0.1, 0.4, 40);
+      surge($('pj'), lt, q('pote'), 0.4, 40);
+      const a = q('cinco mil'), p = easeOut(prog(lt, a, a + 1.3));
+      $('wj').style.height = (100 * p).toFixed(1) + '%';
+      $('vj').textContent = reais(5700 * p);
+      surge($('av2'), lt, q('à vista'), 0.4, 20);
+      surge($('d13'), lt, q('13º') + 0.1, 0.4, 10);
+    }
+    if (id === 'c5') {
+      const a = q('doze');
+      document.querySelectorAll('#ms span').forEach((el, i) => {
+        const p = easeBack(prog(lt, a - 0.5 + i * 0.1, a - 0.2 + i * 0.1));
+        el.style.opacity = clamp(p, 0, 1);
+        el.style.transform = `scale(${0.6 + 0.4 * p})`;
+      });
+      surge($('ct'), lt, 0.15, 0.4, 30);
+      const n = q('quatrocentos');
+      $('ctv').textContent = reais(475 * easeOut(prog(lt, n, n + 1.6)));
+      const s = q('janeiro chega');
+      $('sr').style.opacity = prog(lt, s, s + 0.3);
+    }
+    if (id === 'c6') {
+      surge($('mn'), lt, 0.1, 0.4, 40);
+      $('mn').querySelector('.ic').style.transform = `scale(${1 + 0.06 * Math.sin(lt * 7) * prog(lt, 0.5, 1)})`;
+      surge($('as'), lt, q('E segue'), 0.45, 40); surge($('av'), lt, q('E segue') + 0.6, 0.4, 10);
+      $('logoFixo').style.opacity = 1 - prog(lt, q('E segue') - 0.3, q('E segue'));
+    } else $('logoFixo').style.opacity = 1;
+    // corte: flash na cor do fundo no começo de cada cena (menos a 1ª)
+    const n = +id.slice(1);
+    $('fl').style.opacity = n > 1 ? 0.6 * (1 - prog(lt, 0, 0.18)) : 0;
+  }
+  window.render = render;
+  render(0);
+</script>
+</body>
+</html>

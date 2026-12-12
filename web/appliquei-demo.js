@@ -368,6 +368,12 @@
         groupId: 'demo_g_acad',
         categoriaDespesa: 'saude',
       });
+      // A assinatura esquecida: cai todo mês no mesmo valor e não foi marcada
+      // como fixa — dá ao painel "Assinaturas e contas fixas" e ao "O que
+      // notamos" o caso que eles existem para achar.
+      noCartao('Spotify', 21.9, r.getFullYear(), r.getMonth(), 9, {
+        categoriaDespesa: 'lazer',
+      });
       noCartao('Delivery', oscila(210, j, 0.25), r.getFullYear(), r.getMonth(), 16, {
         categoriaDespesa: 'restaurantes',
       });

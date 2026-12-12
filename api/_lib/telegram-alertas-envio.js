@@ -81,6 +81,11 @@ async function lerDadosUsuario(uid) {
     })(),
     categoriasCustom,
     rotulos: rotulosCategorias(categoriasCustom),
+    // O que o usuário dispensou no "O que notamos": não vira alerta aqui.
+    insightsDispensados: (() => {
+      const v = lerJSON(keys.appliquei_insights_dispensados, {});
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    })(),
     atualizadoEmMs:
       doc.updatedAt && typeof doc.updatedAt.toMillis === 'function'
         ? doc.updatedAt.toMillis()
