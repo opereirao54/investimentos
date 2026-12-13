@@ -43,6 +43,23 @@ const ESTADOS = {
     "trocarTabDuvidas('privacidade')",
   ],
   simulador: ["mudarModoSim('projetar')", "mudarModoSim('meta')"],
+  // A carteira só existe depois do questionário: responde nos dois tamanhos
+  // e espera o motor (sem a API ele chega ao plano com as classes retidas).
+  carteira: [
+    '(document.querySelector(\'.cart-q-opt[data-q="tolerancia"][data-val="ate_15"]\').click(),' +
+      ' document.querySelector(\'.cart-q-opt[data-q="objetivo"][data-val="aposentadoria"]\').click(),' +
+      " (document.getElementById('cartQCapital').value = '1.000,00')," +
+      ' cartConcluirQuestionario(),' +
+      ' new Promise((r) => setTimeout(r, 3000)))',
+  ],
+};
+
+/**
+ * Estados só do celular que precisam vir ANTES dos de ESTADOS: o questionário
+ * do celular mostra uma pergunta por vez, e ESTADOS o responde.
+ */
+const ESTADOS_MOB_ANTES = {
+  carteira: ['mobCartIrPasso(2)', 'mobCartIrPasso(3)', 'mobCartIrPasso(4)'],
 };
 
 /** Estados que só existem no celular: as abas que a casca de app criou. */
@@ -88,14 +105,22 @@ const ESTADOS_MOB = {
     'mobPatAno()',
     'mobFolhaFechar()',
   ],
-  // O questionário mostra uma pergunta por vez; o plano abre item a item.
+  // A Carteira no celular é uma tela só: a resposta do mês, as classes e três
+  // perguntas. Cada classe, ativo e pergunta abre numa folha, e o ranking, a
+  // simulação, os critérios e o aviso de risco do computador vão junto.
   carteira: [
-    'mobCartIrPasso(2)',
-    'mobCartIrPasso(3)',
-    'mobCartIrPasso(4)',
-    'mobCartAbrirItem(0)',
-    // Ranking, simulação, critérios e procedência ficam atrás de uma linha.
-    "['rank', 'sim', 'crit', 'dados'].forEach((n) => mobCartSecao(n, true))",
+    "mobCartClasse('acao')",
+    "mobCartClasse('rf')",
+    'mobCartAtivo(0)',
+    "mobCartRanking('acao')",
+    'mobCartPorque()',
+    'mobCartCriterios()',
+    'mobCartHist()',
+    'mobCartPerfil()',
+    "mobCartPergunta('tolerancia')",
+    'mobCartDados()',
+    'mobCartRisco()',
+    'mobFolhaFechar()',
   ],
 };
 
@@ -190,6 +215,18 @@ const EQUIVALENTES = {
     'período da projeção no web; no celular 12 meses, 2, 3 e 4 anos ficam no topo de Próximos meses (pgProxPeriodo, mesmo estado qtdMesesDRE); o "Passado" vira o seletor de mês do Início: cada mês passado abre em Lançamentos, Para onde foi e Como o mês fechou (com a sobra dos meses anteriores)',
   'fn:projVerNoExtrato':
     '"Ver no extrato" do mês da projeção no web; no celular é "Ver lançamentos" na conta do mês em Próximos meses (pgProxVerLancamentos: vai ao mês e abre Lançamentos)',
+  // Carteira no celular numa tela só (Dez/2026): o cabeçalho do perfil e a
+  // educação do computador moram nas folhas.
+  'fn:cartEditarPerfil':
+    '"Refazer questionário" do web; no celular é o chip do perfil no topo da Carteira → folha "Seu perfil e o aporte" → "Refazer as perguntas" (mobCartPerfil → mobCartRefazer → cartEditarPerfil); cada resposta também se muda sozinha ali (mobCartPergunta)',
+  '#cartPerfilMsg':
+    'texto do perfil (toque para ler) no web; no celular ele aparece inteiro na folha "Seu perfil e o aporte" (mobCartPerfil)',
+  'fn:cartTrocarLente':
+    'lentes de análise do web; no celular ficam em "Por que esses ativos?", com os pesos de cada pilar (mobCartPorque → mobCartLente → cartTrocarLente)',
+  'fn:cartAbrirCustom':
+    '"Personalizar" do web; no celular é a folha "Seu perfil e o aporte" → "Personalizar a divisão" (mobCartPerfil → mobCartPersonalizar → cartAbrirCustom), com − e + no lugar dos controles deslizantes',
+  'SUMMARY:Entenda cada classe':
+    'no web a explicação das classes fica recolhida em "Entenda cada classe"; no celular cada classe explica a si mesma na folha dela ("O que são ações?", mobCartClasse → mobCartEdu)',
   'fn:filtrarExtratoPorOrigem':
     'no celular conta/cartão fica na gaveta "Filtros" do extrato (abrirFolhaFiltros → Conta ou cartão → Ver N lançamentos); a ativa vira etiqueta removível',
 };
@@ -266,7 +303,8 @@ async function percorrer(page, modo, recarregar) {
     await page.evaluate(irParaAbaNaPagina, aba);
     await page.waitForTimeout(600);
     await page.evaluate(abrirRecolhiveisNaPagina);
-    const estados = [null].concat(ESTADOS[aba] || [], modo === 'mob' ? ESTADOS_MOB[aba] || [] : []);
+    const soMob = (o) => (modo === 'mob' ? o[aba] || [] : []);
+    const estados = [null].concat(soMob(ESTADOS_MOB_ANTES), ESTADOS[aba] || [], soMob(ESTADOS_MOB));
     const acc = {};
     for (const e of estados) {
       if (e) {
@@ -312,6 +350,7 @@ module.exports = {
   ABAS,
   ESTADOS,
   ESTADOS_MOB,
+  ESTADOS_MOB_ANTES,
   OVERLAYS,
   EQUIVALENTES,
   coletarNaPagina,

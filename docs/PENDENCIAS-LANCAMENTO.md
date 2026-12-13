@@ -37,6 +37,15 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 - [ ] **Carteira sugerida × CVM.** Consultar advogado de mercado de capitais:
       sugerir ativos e valores por ativo exige credenciamento (Res. CVM 19/20)?
       Pode exigir ajuste no produto ou parceria com analista CNPI.
+- [ ] **Aviso de risco da Carteira no celular numa linha** (13/12/2026).
+      No celular a tela mostra só "Sugestão informativa, não é recomendação
+      de investimento. Investir tem risco de perda." e o link "Aviso de
+      risco", que abre o texto inteiro numa folha. No computador o bloco
+      inteiro continua visível. Pedir o OK do advogado: até aqui a regra do
+      projeto era o aviso inteiro sem clique (`test/carteira-aviso-risco.test.js`).
+      Se ele não aprovar, a troca é trocar a linha por uma versão curta com
+      as quatro afirmações (educacional, ilustrativo, perda do capital,
+      passado não garante futuro), umas três linhas.
 - [ ] **Revisão jurídica** dos Termos de Uso (`web/appliquei-termos.js`) e da
       Política de Privacidade (`web/appliquei-privacidade.js`).
 
@@ -70,6 +79,13 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   na revisão jurídica: cupom não acumula, vale uma vez por conta, o desconto
   dura o número de mensalidades anunciado e depois volta ao preço cheio.
 - Plano B se o advogado exigir credenciamento para a carteira sugerida.
+- Carteira no celular numa tela (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: o `/demo` mostra a carteira com
+  **empresas de exemplo** (BEXM4, LEXM11…) em vez de tickers reais com
+  números inventados; a projeção desconta **inflação fixa de 4% ao ano**
+  para dizer o valor em dinheiro de hoje; mudar uma resposta do perfil
+  refaz a sugestão na hora (Aceito acima de 25% só vira Arrojado com o
+  objetivo Aumentar patrimônio, a mesma regra do questionário).
 - Patrimônio e Controle (07/11/2026), escolhas feitas na implementação que
   valem confirmar: o Patrimônio abre em **Líquido** quando há dívida; dívida =
   financiamentos ativos + faturas aberta/fechada não pagas (parcelas futuras
@@ -138,6 +154,22 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Carteira sugerida
+  no celular numa tela só, sem rolar: "Onde colocar os R$ X de dezembro?"
+  respondido em uma frase (o dinheiro retido por falta de indicadores fica
+  fora dela e aparece num aviso com "Tentar de novo"), Hoje × Alvo em duas
+  barras, as classes com o que recebem, quanto já foi registrado no mês e
+  três perguntas: **Por que esses ativos?** (lentes e pesos dos pilares),
+  **Como teria ido?** (a simulação do computador, inteira) e **De onde vêm
+  os dados?** (cobertura por classe e a procedência). Cada classe e cada
+  ativo abrem numa folha (o que é a classe, os ativos com nota, Registrar
+  compra, Trocar e Desfazer a troca, o cartão do ranking aberto). O chip
+  do perfil abre "Seu perfil e o aporte": cada resposta muda sozinha, o
+  aporte em valores prontos ou Outro, a divisão e Personalizar com − e +.
+  Projeção longa também em dinheiro de hoje. `/demo` com carteira de
+  exemplo. A paridade (`e2e/_paridade.js`) agora responde o questionário e
+  compara a carteira pronta, não só o questionário.
 
 - 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Meu patrimônio no
   celular numa tela só, sem rolar: "Seu patrimônio é de R$ X. São R$ bruto

@@ -1465,8 +1465,10 @@ function mobFolhaAbrir(html, rotulo) {
   // Blocos do patrimônio que estavam numa folha voltam ao lugar antes de a
   // folha ser trocada (senão sumiriam junto com ela).
   if (typeof _mobPatGuardarBlocos === 'function') _mobPatGuardarBlocos();
+  if (typeof _mobCartGuardarBlocos === 'function') _mobCartGuardarBlocos();
   f.classList.remove('mpp-baixa');
   if (typeof _mobPat !== 'undefined') _mobPat.folha = null;
+  if (typeof _mobCart !== 'undefined') _mobCart.folha = null;
   f.innerHTML =
     '<button type="button" class="mob-folha-fundo" aria-label="Fechar" onclick="mobFolhaFechar()"></button>' +
     '<div class="mob-folha-painel" role="dialog" aria-modal="true" aria-label="' +
@@ -1485,7 +1487,14 @@ function mobFolhaAbrir(html, rotulo) {
 function mobFolhaFechar() {
   const f = document.getElementById('mobFolha');
   if (typeof _mobPatGuardarBlocos === 'function') _mobPatGuardarBlocos();
+  if (typeof _mobCartGuardarBlocos === 'function') _mobCartGuardarBlocos();
   if (typeof _mobPat !== 'undefined') _mobPat.folha = null;
+  if (typeof _mobCart !== 'undefined') {
+    _mobCart.folha = null;
+    _mobCart.edu = false;
+    _mobCart.escolha = null;
+    _mobCart.outro = false;
+  }
   if (f) {
     f.hidden = true;
     f.innerHTML = '';
@@ -4406,24 +4415,84 @@ document.addEventListener('change', function (e) {
 });
 
 // ------------------------------------------------------------
-// Carteira no celular: a lista de compras do mês
+// Carteira no celular: uma tela só
 // ------------------------------------------------------------
-// O plano do motor (o mesmo objeto que cartRenderizarMotorPlano desenha em
-// colunas) vira uma lista: o que comprar, quanto, e o que já foi comprado.
-// "Comprado" não é uma marca à parte: é a compra registrada de verdade neste
-// mês (historicoCompras). "Registrar compra" abre o formulário de operação
-// de sempre, já com o ativo e a quantidade sugerida, e quem confirma é a
-// pessoa.
-var _mobCart = { plano: null, aberto: null };
+// A resposta do mês (quanto vai para cada classe), as classes contra o alvo
+// do perfil e três perguntas. Cada classe, cada ativo e cada pergunta abre
+// numa folha. O plano é o mesmo objeto que cartRenderizarMotorPlano desenha em
+// colunas no computador; ranking, simulação, critérios, procedência e aviso de
+// risco são os blocos do computador, levados para dentro da folha que os abre
+// e devolvidos ao lugar quando ela fecha (as funções de sempre continuam
+// desenhando neles).
+//
+// "Registrado" não é uma marca à parte: é a compra registrada de verdade neste
+// mês (historicoCompras). "Registrar compra" abre o formulário de operação de
+// sempre, já com o ativo e a quantidade sugerida, e quem confirma é a pessoa.
+var _mobCart = {
+  plano: null,
+  folha: null,
+  classeAtivo: null,
+  edu: false,
+  escolha: null,
+  outro: false,
+};
+
+var MOB_CART_CORES = {
+  rf: 'var(--cor-info)',
+  acao: 'var(--cor-primaria)',
+  fii: 'var(--cor-patrimonio)',
+  cripto: 'var(--cor-cartao)',
+};
+// "este mês vão R$ 1.767, em 6 empresas" / "Sobram R$ 0,45, que não fecham uma ação".
+var MOB_CART_COISA = {
+  rf: ['título', 'títulos', 'uma fração do título'],
+  acao: ['empresa', 'empresas', 'uma ação'],
+  fii: ['fundo', 'fundos', 'uma cota'],
+  cripto: ['moeda', 'moedas', 'uma fração da moeda'],
+};
+var MOB_CART_EDU_PERGUNTA = {
+  rf: 'O que é renda fixa?',
+  acao: 'O que são ações?',
+  fii: 'O que são FIIs?',
+  cripto: 'O que são criptos?',
+};
+// As perguntas do questionário, uma por folha. As opções vêm dos botões do
+// próprio questionário (.cart-q-opt): uma cópia aqui divergiria na primeira
+// mudança de texto.
+var MOB_CART_PERGUNTAS = {
+  tolerancia: {
+    rotulo: 'Num ano ruim, aceita ver cair',
+    titulo: 'Quanto você aceita ver cair num ano ruim?',
+  },
+  objetivo: { rotulo: 'Objetivo', titulo: 'Para que é esse dinheiro?' },
+  prazo: { rotulo: 'Prazo', titulo: 'Quando você vai precisar desse dinheiro?' },
+  patrimonio: { rotulo: 'Já investido', titulo: 'Quanto você já tem investido?' },
+};
+
+function _mobCartClasses() {
+  return typeof MOTOR_CLASSES !== 'undefined' ? MOTOR_CLASSES : ['rf', 'acao', 'fii', 'cripto'];
+}
+
+function _mobCartNome(k) {
+  return (typeof CART_NOMES !== 'undefined' && CART_NOMES[k]) || k;
+}
+
+/** "A", "A e B", "A, B e C". */
+function _mobCartLista(nomes) {
+  if (nomes.length <= 1) return nomes.join('');
+  return nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+}
+
+function _mobCartMes() {
+  return new Date().toLocaleDateString('pt-BR', { month: 'long' });
+}
 
 function _mobCartItens(plano) {
   const lista = [];
-  (typeof MOTOR_CLASSES !== 'undefined' ? MOTOR_CLASSES : ['rf', 'acao', 'fii', 'cripto']).forEach(
-    (classe) => {
-      const c = plano.classes && plano.classes[classe];
-      if (c && Array.isArray(c.itens)) c.itens.forEach((it) => lista.push(it));
-    }
-  );
+  _mobCartClasses().forEach((classe) => {
+    const c = plano && plano.classes && plano.classes[classe];
+    if (c && Array.isArray(c.itens)) c.itens.forEach((it) => lista.push(it));
+  });
   return lista;
 }
 
@@ -4442,218 +4511,1168 @@ function _mobCartCompradoNoMes(ticker) {
   }, 0);
 }
 
+/**
+ * Como a carteira está hoje, por classe — só quando o motor rebalanceou pela
+ * carteira registrada no app. Com o patrimônio digitado no questionário o
+ * motor o divide pelo próprio alvo, e mostrar isso como "hoje" seria inventar.
+ */
+function _mobCartHoje(plano) {
+  if (!plano || plano.origemPatrimonio !== 'carteira' || !plano.patrimonioAtual) return null;
+  const v = plano.patrimonioAtual;
+  let total = 0;
+  _mobCartClasses().forEach((k) => {
+    total += Math.max(0, Number(v[k]) || 0);
+  });
+  if (!(total > 0)) return null;
+  const pct = {};
+  _mobCartClasses().forEach((k) => {
+    pct[k] = (Math.max(0, Number(v[k]) || 0) / total) * 100;
+  });
+  return { total, valores: v, pct };
+}
+
+function _mobCartBarra(rotulo, pcts) {
+  const ks = _mobCartClasses();
+  const aria =
+    (rotulo || 'Divisão') +
+    ': ' +
+    ks.map((k) => _mobCartNome(k) + ' ' + Math.round(pcts[k] || 0) + '%').join(', ');
+  const segs = ks
+    .filter((k) => (pcts[k] || 0) > 0.05)
+    .map(
+      (k) =>
+        '<span style="width:' +
+        Number(pcts[k]).toFixed(2) +
+        '%;background:' +
+        MOB_CART_CORES[k] +
+        '"></span>'
+    )
+    .join('');
+  return (
+    '<div class="mct-bar' +
+    (rotulo ? '' : ' sem-rot') +
+    '">' +
+    (rotulo ? '<span class="mct-bar-rot">' + rotulo + '</span>' : '') +
+    '<span class="mct-bar-trilho" role="img" aria-label="' +
+    _mobEsc(aria) +
+    '">' +
+    segs +
+    '</span></div>'
+  );
+}
+
+/** Pontuados, total e cobertura média do ranking (por classe, se pedida). */
+function _mobCartCobertura(classe) {
+  const r = ((typeof cartMotor !== 'undefined' && cartMotor.ranking) || []).filter(
+    (a) => !classe || a.classe === classe
+  );
+  const pontuados = r.filter((a) => a.score !== null && a.score !== undefined).length;
+  const cobertura = r.length ? r.reduce((s, a) => s + (Number(a.cobertura) || 0), 0) / r.length : 0;
+  return { total: r.length, pontuados, cobertura };
+}
+
+/** "hoje, 09:12" / "em 12/12, 18:40". */
+function _mobCartQuando(ms) {
+  const d = new Date(ms);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const hoje = new Date();
+  if (d.toDateString() === hoje.toDateString()) return 'hoje, ' + hora;
+  return 'em ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ', ' + hora;
+}
+
+/** Classes com dinheiro neste mês que esperam indicadores (valor retido). */
+function _mobCartRetidas(plano) {
+  const C = (plano && plano.classes) || {};
+  return _mobCartClasses().filter(
+    (k) => C[k] && C[k].modo === 'aguardando_dados' && Number(C[k].alvo) > 0.5
+  );
+}
+
+function _mobCartRangeRotulo(range) {
+  const m = (typeof CART_RANGE_MESES !== 'undefined' && CART_RANGE_MESES[range]) || 36;
+  const a = Math.round(m / 12);
+  return a === 1 ? '1 ano' : a + ' anos';
+}
+
+function _mobCartPergunta(fn, titulo, sub, valor) {
+  return (
+    '<button type="button" class="mpp-q" onclick="' +
+    fn +
+    '"><span class="mpp-q-txt"><b>' +
+    titulo +
+    '</b><small>' +
+    sub +
+    '</small></span><span class="mct-q-vl">' +
+    _mobEsc(valor) +
+    '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'
+  );
+}
+
+// ── A tela ─────────────────────────────────────────────────
+
 function mobRenderCarteiraPlano(plano) {
   const el = document.getElementById('cartMobPlano');
   if (!el || !plano) return;
   _mobCart.plano = plano;
-  const itens = _mobCartItens(plano);
-  const nomes = typeof CART_NOMES !== 'undefined' ? CART_NOMES : {};
-  const icones = typeof CART_ICONS !== 'undefined' ? CART_ICONS : {};
-  const cores = {
-    rf: 'var(--cor-info)',
-    acao: 'var(--cor-primaria)',
-    fii: 'var(--cor-patrimonio)',
-    cripto: 'var(--cor-cartao)',
-  };
-  const esc = typeof cartEsc === 'function' ? cartEsc : _mobEsc;
-  const fmt = _mobDreFmt;
-  const mes = new Date().toLocaleDateString('pt-BR', { month: 'long' });
+  el.innerHTML = _mobCartTelaHtml(plano);
+  _mobCartRepintarFolha();
+}
 
-  let comprado = 0;
-  let qtdComprados = 0;
-  const itensComprados = new Set();
-  itens.forEach((it) => {
-    const v = _mobCartCompradoNoMes(it.ticker);
-    if (v > 0.009) {
-      comprado += v;
-      qtdComprados++;
-      itensComprados.add(it.ticker);
-    }
-  });
+function _mobCartTelaHtml(plano) {
+  const ks = _mobCartClasses();
+  const C = plano.classes || {};
+  const R = _mobPatR;
   const aporte = Number(plano.aporte) || 0;
-  const fracComprado = aporte > 0 ? Math.min(1, comprado / aporte) : 0;
+  const mes = _mobCartMes();
+  const hoje = _mobCartHoje(plano);
+  const alvoPct = {};
+  ks.forEach((k) => {
+    alvoPct[k] = C[k] ? Number(C[k].pct) || 0 : 0;
+  });
+  const recebem = ks
+    .filter((k) => C[k] && Number(C[k].alvo) > 0.5)
+    .sort((a, b) => Number(C[b].alvo) - Number(C[a].alvo));
+  const retidas = _mobCartRetidas(plano);
+  // O dinheiro retido não entra na frase: ele espera os indicadores.
+  const compram = recebem.filter((k) => retidas.indexOf(k) < 0);
+  // Classes do perfil que ficaram sem dinheiro por já estarem acima do alvo.
+  const passaram = hoje
+    ? ks.filter((k) => alvoPct[k] > 0 && recebem.indexOf(k) < 0 && hoje.valores[k] > 0)
+    : [];
 
-  // Anel: a fatia de cada classe no aporte.
-  const C = 2 * Math.PI * 48;
-  let acc = 0;
-  const arcos = Object.keys(cores)
+  const num = (v) => '<span class="mct-num valor-mascarado">' + R(v) + '</span>';
+  let frase;
+  if (!recebem.length) frase = 'Nada a aportar este mês';
+  else if (!compram.length) frase = 'Esperando os indicadores';
+  else if (compram.length === 1)
+    frase = num(C[compram[0]].alvo) + ' em ' + _mobCartNome(compram[0]);
+  else if (compram.length === 2)
+    frase =
+      num(C[compram[0]].alvo) +
+      ' em ' +
+      _mobCartNome(compram[0]) +
+      '<br>e ' +
+      num(C[compram[1]].alvo) +
+      ' em ' +
+      _mobCartNome(compram[1]);
+  else
+    frase =
+      num(C[compram[0]].alvo) +
+      ' em ' +
+      _mobCartNome(compram[0]) +
+      '<br>e o resto em ' +
+      _mobCartLista(compram.slice(1).map(_mobCartNome));
+
+  const motivos = [];
+  if (passaram.length)
+    motivos.push(
+      _mobCartLista(passaram.map(_mobCartNome)) +
+        (passaram.length > 1 ? ' já passaram do alvo.' : ' já passou do alvo.')
+    );
+  else if (!hoje && plano.origemPatrimonio !== 'carteira')
+    motivos.push(
+      plano.origemPatrimonio === 'informado'
+        ? 'O aporte segue a divisão do perfil.'
+        : 'Sem investimentos no app ainda: o aporte segue a divisão do perfil.'
+    );
+  const sobra = Number(plano.sobra) || 0;
+  if (sobra >= 0.01 && !retidas.length)
+    motivos.push(
+      'Sobram <span class="mct-mono valor-mascarado">' +
+        _mobEsc(_mobDreFmt(sobra)) +
+        '</span>, que não fecham uma cota.'
+    );
+
+  const barras = hoje
+    ? _mobCartBarra('Hoje', hoje.pct) + _mobCartBarra('Alvo', alvoPct)
+    : _mobCartBarra('Alvo', alvoPct);
+
+  const ordem = recebem.concat(
+    ks.filter((k) => recebem.indexOf(k) < 0 && (alvoPct[k] > 0 || (hoje && hoje.pct[k] >= 0.5)))
+  );
+  const linhas = ordem
     .map((k) => {
-      const c = plano.classes && plano.classes[k];
-      const pct = c ? Number(c.pct) || 0 : 0;
-      if (pct <= 0) return '';
-      const seg =
-        '<circle cx="60" cy="60" r="48" fill="none" stroke="' +
-        cores[k] +
-        '" stroke-width="14" stroke-dasharray="' +
-        ((C * pct) / 100).toFixed(1) +
-        ' ' +
-        C.toFixed(1) +
-        '" stroke-dashoffset="' +
-        (-(C * acc) / 100).toFixed(1) +
-        '"></circle>';
-      acc += pct;
-      return seg;
-    })
-    .join('');
-
-  const grupos = Object.keys(cores)
-    .map((classe) => {
-      const c = plano.classes && plano.classes[classe];
-      if (!c) return '';
-      const aguardando = c.modo === 'aguardando_dados';
-      const lista = c.itens || [];
-      const corpo = aguardando
-        ? '<p class="mcp-vazio">Aguardando indicadores para selecionar os ativos.</p>'
-        : !lista.length
-          ? '<p class="mcp-vazio">' +
-            esc(
-              (typeof cartMotivoSemAlocacao === 'function' &&
-                cartMotivoSemAlocacao(plano, classe)) ||
-                'Sem alocação nesta classe.'
-            ) +
-            '</p>'
-          : lista
-              .map((it) => {
-                const i = itens.indexOf(it);
-                const aberto = _mobCart.aberto === i;
-                const feito = itensComprados.has(it.ticker);
-                const rot =
-                  typeof cartRotuloAtivo === 'function'
-                    ? cartRotuloAtivo(it)
-                    : { codigo: it.ticker };
-                const linha =
-                  typeof cartLinhaSetor === 'function' ? cartLinhaSetor(it).texto : it.nome || '';
-                const score =
-                  it.score === null || it.score === undefined
-                    ? '<span class="mcp-nota sem">—</span>'
-                    : '<span class="mcp-nota" style="background:' +
-                      (typeof cartCorScore === 'function'
-                        ? cartCorScore(it.score)
-                        : 'var(--cor-primaria)') +
-                      '">' +
-                      esc(it.score) +
-                      '</span>';
-                const qtd =
-                  it.quantidade != null && it.unidade
-                    ? '<small>' + esc(motorQtdRotulo(it)) + '</small>'
-                    : '';
-                const detalhe = aberto
-                  ? '<div class="mcp-det"><p>' +
-                    (it.justificativa
-                      ? esc(it.justificativa)
-                      : 'Selecionado entre os mais bem pontuados da classe.') +
-                    (it.trocadoDe
-                      ? ' <b>Trocado por você no lugar de ' + esc(it.trocadoDe) + '.</b>'
-                      : '') +
-                    '</p><div class="mcp-acoes"><button type="button" class="mcp-btn1" onclick="mobCartRegistrar(' +
-                    i +
-                    ')">' +
-                    (feito ? 'Registrar outra compra' : 'Registrar compra') +
-                    '</button><button type="button" class="mcp-btn2" onclick="cartAbrirTroca(\'' +
-                    esc(it.ticker) +
-                    "','" +
-                    esc(it.classe) +
-                    '\')">Trocar</button></div><button type="button" class="mi-link" onclick="mobCartVerRanking(\'' +
-                    esc(it.classe) +
-                    '\')">Ver o ranking da classe <i class="ph ph-caret-right"></i></button></div>'
-                  : '';
-                return (
-                  '<article class="mcp-item' +
-                  (feito ? ' feito' : '') +
-                  (aberto ? ' aberto' : '') +
-                  '"><span class="mcp-chk" role="img" aria-label="' +
-                  (feito ? 'Compra registrada neste mês' : 'Ainda não comprado') +
-                  '"><i class="ph-bold ph-check"></i></span><button type="button" class="mcp-abre" aria-expanded="' +
-                  aberto +
-                  '" onclick="mobCartAbrirItem(' +
-                  i +
-                  ')"><span class="mcp-meio"><span class="mcp-tk"><b>' +
-                  esc(rot.codigo) +
-                  '</b>' +
-                  score +
-                  '</span><small>' +
-                  esc(linha) +
-                  '</small></span><span class="mcp-val"><b class="valor-mascarado">' +
-                  esc(fmt(it.valorInvestido)) +
-                  '</b>' +
-                  qtd +
-                  '</span></button>' +
-                  detalhe +
-                  '</article>'
-                );
-              })
-              .join('');
+      const c = C[k] || {};
+      const tem = Number(c.alvo) > 0.5;
+      const retido = retidas.indexOf(k) >= 0;
+      const sub =
+        (hoje ? Math.round(hoje.pct[k]) + '% hoje · ' : '') +
+        (alvoPct[k] > 0 ? 'alvo ' + alvoPct[k] + '%' : 'fora do perfil') +
+        (retido ? ' · <b>retido</b>' : '');
       return (
-        '<section class="mcp-grupo' +
-        ((Number(c.pct) || 0) === 0 ? ' apagado' : '') +
-        '"><div class="mcp-grupo-cab"><span class="mcp-grupo-nome"><i class="ph ' +
-        (icones[classe] || 'ph-circle') +
-        '" style="color:' +
-        cores[classe] +
-        '"></i>' +
-        esc(nomes[classe] || classe) +
-        '</span><span class="mcp-grupo-meta"><b>' +
-        (Number(c.pct) || 0) +
-        '%</b> · <span class="valor-mascarado">' +
-        esc(fmt(c.alvo)) +
-        '</span></span></div>' +
-        corpo +
-        '</section>'
+        '<button type="button" class="mct-cl" onclick="mobCartClasse(\'' +
+        k +
+        '\')"><span class="mct-cl-txt"><span class="mct-cl-nm"><span class="mct-dot" style="background:' +
+        MOB_CART_CORES[k] +
+        '"></span>' +
+        _mobEsc(_mobCartNome(k)) +
+        '</span><small' +
+        (retido ? ' class="mpp-amb"' : '') +
+        '>' +
+        sub +
+        '</small></span><span class="mct-cl-vl valor-mascarado' +
+        (tem && !retido ? ' pos' : '') +
+        '">' +
+        (tem ? (retido ? '' : '+') + R(c.alvo) : 'R$ 0') +
+        '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'
       );
     })
     .join('');
 
-  const retido = Number(plano.retido) || 0;
-  // Os avisos do motor (por que uma classe ficou retida) vão para "Sobre
-  // estes dados": explicam a procedência, não são a lista de compras.
-  const elAvisos = document.getElementById('cartMobAvisos');
-  if (elAvisos)
-    elAvisos.innerHTML = (plano.avisos || [])
-      .map((a) => '<p><i class="ph ph-info"></i> ' + a + '</p>')
-      .join('');
-  const avisos = '';
+  let pe = '';
+  if (retidas.length) {
+    const retido = Number(plano.retido) || 0;
+    pe =
+      '<div class="mpp-av mct-ret" role="status"><i class="ph-fill ph-warning" aria-hidden="true"></i><span><b>' +
+      _mobEsc(_mobCartLista(retidas.map(_mobCartNome))) +
+      ' sem indicadores agora.</b><small>' +
+      (retido > 0.5
+        ? (retidas.length > 1 || retido > 1.5 ? 'Os ' : 'O ') +
+          '<span class="valor-mascarado">' +
+          R(retido) +
+          '</span> ficam retidos até os indicadores chegarem.'
+        : 'A classe espera os indicadores para escolher os ativos.') +
+      '</small></span><button type="button" class="ln-bt" onclick="cartAtualizarMotor()">Tentar de novo</button></div>';
+  } else {
+    const itens = _mobCartItens(plano);
+    if (itens.length) {
+      let valor = 0;
+      let n = 0;
+      itens.forEach((it) => {
+        const v = _mobCartCompradoNoMes(it.ticker);
+        if (v > 0.009) {
+          valor += v;
+          n++;
+        }
+      });
+      const frac = aporte > 0 ? Math.min(1, valor / aporte) : 0;
+      pe =
+        '<div class="mct-reg"><div class="mct-reg-lin"><span>Registrado em ' +
+        mes +
+        '</span><span><b class="valor-mascarado">' +
+        R(valor) +
+        '</b> · ' +
+        n +
+        ' de ' +
+        itens.length +
+        (itens.length === 1 ? ' compra' : ' compras') +
+        '</span></div><span class="mct-reg-bar" role="img" aria-label="' +
+        (n ? Math.round(frac * 100) + '% do aporte registrado' : 'Nada registrado ainda') +
+        '"><span style="width:' +
+        (frac * 100).toFixed(1) +
+        '%"></span></span></div>';
+    }
+  }
 
+  const resposta =
+    '<section class="mi-card mct-resp"><div class="mct-resp-topo"><p class="mct-perg">Onde colocar os <b class="mct-mono valor-mascarado">' +
+    R(aporte) +
+    '</b> de ' +
+    mes +
+    '?</p><p class="mct-frase">' +
+    frase +
+    '</p>' +
+    (motivos.length ? '<p class="mct-motivo">' + motivos.join('<br>') + '</p>' : '') +
+    '<div class="mct-bars">' +
+    barras +
+    '</div></div><div class="mct-cls">' +
+    linhas +
+    '</div>' +
+    pe +
+    '</section>';
+
+  return resposta + _mobCartPerguntasHtml(plano, retidas);
+}
+
+function _mobCartPerguntasHtml(plano, retidas) {
+  const lente =
+    typeof MOTOR_LENTES !== 'undefined' && typeof cartLenteAtiva === 'function'
+      ? MOTOR_LENTES[cartLenteAtiva()]
+      : null;
+  const nItens = _mobCartItens(plano).length;
+  const capital = typeof cartEstado !== 'undefined' ? cartEstado.capital : plano.aporte;
+  const range = (typeof cartEstado !== 'undefined' && cartEstado.simRange) || '3y';
+  const cob = _mobCartCobertura();
+  const m = typeof cartMotor !== 'undefined' ? cartMotor : {};
+  let sub;
+  if (m.carregando) sub = 'buscando os indicadores…';
+  else if (m.exemplo) sub = 'dados de exemplo da demonstração';
+  else if (retidas.length)
+    sub =
+      '<span class="mpp-amb">' +
+      _mobEsc(_mobCartLista(retidas.map(_mobCartNome))) +
+      ' sem indicadores</span>';
+  else if (m.erro) sub = '<span class="mpp-amb">a busca de hoje falhou</span>';
+  else if (m.buscadoEm) sub = 'indicadores lidos ' + _mobCartQuando(m.buscadoEm);
+  else sub = 'sem dados de mercado agora';
+  return (
+    '<section class="mi-card mpp-qs mct-qs" aria-label="Perguntas sobre a sugestão">' +
+    _mobCartPergunta(
+      'mobCartPorque()',
+      'Por que esses ativos?',
+      (lente ? 'lente ' + _mobEsc(lente.nome) + ' · ' : '') + 'nota em 5 pilares',
+      nItens ? nItens + (nItens === 1 ? ' ativo' : ' ativos') : ''
+    ) +
+    _mobCartPergunta(
+      'mobCartHist()',
+      'Como teria ido?',
+      '<span class="valor-mascarado">' + _mobPatR(capital) + '</span> por mês, contra o CDI',
+      _mobCartRangeRotulo(range)
+    ) +
+    _mobCartPergunta(
+      'mobCartDados()',
+      'De onde vêm os dados?',
+      sub,
+      cob.pontuados ? Math.round(cob.cobertura * 100) + '%' : ''
+    ) +
+    '</section>'
+  );
+}
+
+/**
+ * Cabeçalho: o perfil e o aporte num chip que abre "Seu perfil e o aporte".
+ * Antes de o primeiro plano chegar, a resposta mostra que está buscando.
+ */
+function mobRenderCarteiraCab() {
+  const el = document.getElementById('cartMobCab');
+  if (!el || typeof cartEstado === 'undefined') return;
+  const sec = document.getElementById('carteira');
+  const p = cartEstado.perfil;
+  if (sec) sec.classList.toggle('mct-on', !!p);
+  if (!p) {
+    el.innerHTML = '';
+    return;
+  }
+  const ligado = typeof cartCustomAtivo === 'function' && cartCustomAtivo();
   el.innerHTML =
-    '<h2 class="mcp-tit">Compras de ' +
-    esc(mes) +
-    '</h2>' +
-    '<div class="mi-card mcp-topo"><svg class="mcp-anel" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="48" fill="none" stroke="var(--cor-borda)" stroke-width="14"></circle>' +
-    arcos +
-    '</svg><div class="mcp-prog"><span class="mi-rot">Comprado até agora</span><b class="valor-mascarado">' +
-    esc(fmt(comprado)) +
-    '</b><small>de <span class="valor-mascarado">' +
-    esc(fmt(aporte)) +
-    '</span> · ' +
-    qtdComprados +
-    ' de ' +
-    itens.length +
-    ' ativos</small><span class="mcp-barra"><span style="width:' +
-    (fracComprado * 100).toFixed(1) +
-    '%"></span></span></div></div>' +
-    '<div class="mcp-nums"><div><small>Aporte</small><b class="valor-mascarado">' +
-    esc(fmt(aporte)) +
-    '</b></div><div><small>Distribuído</small><b class="valor-mascarado">' +
-    esc(fmt(plano.totalInvestido)) +
-    '</b></div><div><small>' +
-    (retido > 0.009 ? 'Retido' : 'Sobra') +
-    '</small><b class="valor-mascarado">' +
-    esc(fmt(retido > 0.009 ? retido : plano.sobra)) +
-    '</b></div></div>' +
-    grupos +
-    avisos;
+    '<div class="mct-cab"><h1 class="mct-tit">Carteira</h1><button type="button" class="mct-chip" onclick="mobCartPerfil()" aria-label="Seu perfil e o aporte">' +
+    _mobEsc(p) +
+    ' · <span class="mct-mono valor-mascarado">' +
+    _mobPatR(cartEstado.capital || 0) +
+    '</span><i class="ph ph-caret-down" aria-hidden="true"></i></button></div><p class="mct-sub">Sugestão para ' +
+    _mobCartMes() +
+    ' · ' +
+    (ligado ? 'personalizada por você' : 'informativa') +
+    '</p>';
+  const plano = document.getElementById('cartMobPlano');
+  if (plano && !_mobCart.plano)
+    plano.innerHTML =
+      '<section class="mi-card mct-resp"><div class="mct-resp-topo"><p class="mct-perg"><i class="ph ph-circle-notch ph-spin" aria-hidden="true"></i> Buscando os indicadores de hoje…</p></div></section>';
 }
 
-function mobCartAbrirItem(i) {
-  _mobCart.aberto = _mobCart.aberto === i ? null : i;
-  if (_mobCart.plano) mobRenderCarteiraPlano(_mobCart.plano);
+// ── Folhas ─────────────────────────────────────────────────
+
+// Blocos do computador que abrem dentro de uma folha. O seletor só vale na
+// primeira vez (enquanto o bloco está no lugar); depois fica a referência.
+var MOB_CART_BLOCOS = {
+  sub: '#cartMotorWrap > .cart-motor-sub',
+  ranking: '#cartMotorRanking',
+  aviso: '#cartMotorWrap > .cart-sim-disclaimer',
+  sim: '#cartSimCard',
+  criterios: '#cartCriterios',
+  status: '#cartMotorStatus',
+  risco: '#cartRiscoBloco',
+};
+var _mobCartBlocos = {};
+var _mobCartMovidos = [];
+
+function _mobCartBloco(nome) {
+  const salvo = _mobCartBlocos[nome];
+  if (salvo && salvo.isConnected) return salvo;
+  const el = document.querySelector(MOB_CART_BLOCOS[nome]);
+  if (el) _mobCartBlocos[nome] = el;
+  return el;
 }
 
-function mobCartVerRanking(classe) {
-  mobCartSecao('rank', true);
-  if (typeof cartTrocarClasseRanking === 'function') cartTrocarClasseRanking(classe);
-  const r = document.getElementById('cartMotorRanking');
-  if (r && typeof r.scrollIntoView === 'function')
-    r.scrollIntoView({ block: 'start', behavior: 'smooth' });
+/** Leva os blocos para o espaço .mct-slot da folha, anotando de onde saíram. */
+function _mobCartHospedar(painel, nomes) {
+  const slot = painel && painel.querySelector('.mct-slot');
+  if (!slot) return;
+  nomes.forEach((n) => {
+    const el = _mobCartBloco(n);
+    if (!el || !el.parentNode || slot.contains(el)) return;
+    _mobCartMovidos.push({ el, pai: el.parentNode, antes: el.nextSibling });
+    slot.appendChild(el);
+  });
+}
+
+/** Devolve os blocos ao lugar, na ordem inversa em que saíram. */
+function _mobCartGuardarBlocos() {
+  while (_mobCartMovidos.length) {
+    const m = _mobCartMovidos.pop();
+    if (m.antes && m.antes.parentNode === m.pai) m.pai.insertBefore(m.el, m.antes);
+    else m.pai.appendChild(m.el);
+  }
+}
+
+/**
+ * Abre uma folha da carteira ou, se já houver uma aberta, troca o conteúdo
+ * no lugar (ir de Ações para um ativo e voltar não refaz a animação).
+ */
+function _mobCartFolha(html, rotulo, qual) {
+  const f = document.getElementById('mobFolha');
+  let painel = f && !f.hidden ? f.querySelector('.mob-folha-painel') : null;
+  if (painel && painel.dataset.mct) {
+    _mobCartGuardarBlocos();
+    const rol = painel.dataset.mct === qual ? painel.scrollTop : 0;
+    painel.innerHTML = '<span class="mob-folha-alca" aria-hidden="true"></span>' + html;
+    painel.setAttribute('aria-label', rotulo || '');
+    painel.scrollTop = rol;
+  } else {
+    mobFolhaAbrir(html, rotulo);
+    painel = f && f.querySelector('.mob-folha-painel');
+  }
+  if (painel) painel.dataset.mct = qual;
+  _mobCart.folha = qual;
+  return painel;
+}
+
+/** Um redesenho do plano (lente, perfil, troca) repinta a folha aberta. */
+function _mobCartRepintarFolha() {
+  const q = _mobCart.folha;
+  if (!q || !document.body.classList.contains('mob-folha-aberta')) return;
+  const i = q.indexOf(':');
+  const tipo = i < 0 ? q : q.slice(0, i);
+  const arg = i < 0 ? '' : q.slice(i + 1);
+  if (tipo === 'classe') return mobCartClasse(arg);
+  if (tipo === 'ativo') return mobCartAtivo(arg);
+  if (tipo === 'ranking') return mobCartRanking();
+  if (tipo === 'porque') return mobCartPorque();
+  if (tipo === 'criterios') return mobCartCriterios();
+  if (tipo === 'perfil') return mobCartPerfil();
+  if (tipo === 'pergunta') return mobCartPergunta(arg);
+  if (tipo === 'dados') return mobCartDados();
+  // Simulação e aviso de risco se redesenham sozinhos no bloco hospedado.
+}
+
+function _mobCartCab(titulo, volta, txt) {
+  return (
+    '<div class="mf-cab mpp-fcab mct-fcab">' +
+    (volta
+      ? '<button type="button" class="mct-volta" onclick="' +
+        volta[0] +
+        '"><i class="ph ph-caret-left" aria-hidden="true"></i>' +
+        volta[1] +
+        '</button>'
+      : '') +
+    '<h3 class="mf-tit">' +
+    titulo +
+    '</h3><button type="button" class="mpp-x" aria-label="Fechar" onclick="mobFolhaFechar()"><i class="ph ph-x" aria-hidden="true"></i></button>' +
+    (txt ? '<p class="mf-txt">' + txt + '</p>' : '') +
+    '</div>'
+  );
+}
+
+function _mobCartNota(score) {
+  if (score === null || score === undefined) return '<span class="mct-nota sem">—</span>';
+  const cor = typeof cartCorScore === 'function' ? cartCorScore(score) : 'var(--cor-primaria)';
+  return '<span class="mct-nota" style="background:' + cor + '">' + _mobEsc(score) + '</span>';
+}
+
+function _mobCartAtivoRank(ticker) {
+  const r = (typeof cartMotor !== 'undefined' && cartMotor.ranking) || [];
+  for (let i = 0; i < r.length; i++) if (r[i] && r[i].ticker === ticker) return r[i];
+  return null;
+}
+
+/** Folha de uma classe: quanto vai, os ativos e o porquê de não ir nada. */
+function mobCartClasse(k) {
+  const plano = _mobCart.plano;
+  if (!plano || !plano.classes || !plano.classes[k]) return;
+  const c = plano.classes[k];
+  const nome = _mobCartNome(k);
+  const coisa = MOB_CART_COISA[k] || ['ativo', 'ativos', 'um ativo'];
+  const hoje = _mobCartHoje(plano);
+  const R = _mobPatR;
+  const itensTodos = _mobCartItens(plano);
+  const lista = c.itens || [];
+  const retido = c.modo === 'aguardando_dados' && Number(c.alvo) > 0.5;
+
+  let txt = '';
+  if (hoje && hoje.valores[k] > 0)
+    txt +=
+      'Você tem <b class="valor-mascarado">' +
+      R(hoje.valores[k]) +
+      '</b> em ' +
+      nome.toLowerCase() +
+      ', ' +
+      Math.round(hoje.pct[k]) +
+      '% da carteira. ';
+  if (Number(c.pct) > 0) txt += 'O alvo do perfil é ' + c.pct + '%';
+  else txt += 'O perfil não põe dinheiro aqui';
+  if (Number(c.alvo) > 0.5) {
+    txt +=
+      ': este mês vão <b class="valor-mascarado">' +
+      R(c.alvo) +
+      '</b>' +
+      (lista.length
+        ? ', em ' + lista.length + ' ' + (lista.length === 1 ? coisa[0] : coisa[1]) + '.'
+        : '.');
+  } else txt += '.';
+
+  let corpo = '';
+  if (retido) {
+    corpo =
+      '<div class="mpp-av" role="status"><i class="ph-fill ph-warning" aria-hidden="true"></i><span><b>Sem indicadores agora</b><small>Nenhum ativo desta classe tem indicadores suficientes para pontuar. A sugestão sai dos mais bem pontuados, então o valor fica retido até o dado chegar.</small></span><button type="button" class="ln-bt" onclick="cartAtualizarMotor()">Tentar de novo</button></div>';
+  } else if (!lista.length) {
+    const motivo =
+      (typeof cartMotivoSemAlocacao === 'function' && cartMotivoSemAlocacao(plano, k)) ||
+      (Number(c.pct) > 0
+        ? 'Este mês o aporte vai para as classes que estão abaixo do alvo.'
+        : 'A divisão do seu perfil não inclui esta classe.');
+    corpo = '<p class="mct-caixa">' + _mobEsc(motivo) + '</p>';
+  } else {
+    corpo =
+      '<div class="mct-itens">' +
+      lista
+        .map((it) => {
+          const i = itensTodos.indexOf(it);
+          const feito = _mobCartCompradoNoMes(it.ticker) > 0.009;
+          const rot =
+            typeof cartRotuloAtivo === 'function' ? cartRotuloAtivo(it) : { codigo: it.ticker };
+          const rk = _mobCartAtivoRank(it.ticker);
+          const parcial = rk && rk.confianca === 'media';
+          const setor =
+            typeof cartLinhaSetor === 'function' ? cartLinhaSetor(it).rotulo : it.nome || '';
+          const qtd =
+            it.quantidade != null && it.unidade && typeof motorQtdRotulo === 'function'
+              ? motorQtdRotulo(it)
+              : '';
+          const troca = it.trocadoDe
+            ? '<div class="mct-troca"><span class="mct-tag">trocada por você no lugar de ' +
+              _mobEsc(it.trocadoDe) +
+              '</span><button type="button" class="mi-link" onclick="cartDesfazerTroca(\'' +
+              _mobEsc(it.ticker) +
+              '\')"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i> Desfazer</button></div>'
+            : '';
+          return (
+            '<div class="mct-item' +
+            (feito ? ' feito' : '') +
+            '"><button type="button" class="mct-item-bt" onclick="mobCartAtivo(' +
+            i +
+            ')"><span class="mct-chk" role="img" aria-label="' +
+            (feito ? 'Compra registrada neste mês' : 'Ainda não comprado') +
+            '"><i class="ph-bold ph-check" aria-hidden="true"></i></span><span class="mct-item-txt"><span class="mct-item-tk"><b>' +
+            _mobEsc(rot.codigo) +
+            '</b>' +
+            _mobCartNota(it.score) +
+            '</span><small>' +
+            _mobEsc(setor) +
+            (parcial ? ' · <span class="mpp-amb">parte dos dados</span>' : '') +
+            '</small></span><span class="mct-item-vl"><b class="valor-mascarado">' +
+            _mobEsc(_mobDreFmt(it.valorInvestido)) +
+            '</b>' +
+            (qtd ? '<small>' + _mobEsc(qtd) + '</small>' : '') +
+            '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
+            troca +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>';
+    const sobra = Number(c.sobra) || 0;
+    if (sobra >= 0.01)
+      corpo +=
+        '<p class="mpp-nota">Sobram <span class="valor-mascarado">' +
+        _mobEsc(_mobDreFmt(sobra)) +
+        '</span>, que não fecham ' +
+        coisa[2] +
+        '.</p>';
+  }
+
+  const edu = typeof CART_EDU !== 'undefined' && CART_EDU[k];
+  const eduHtml = edu
+    ? '<button type="button" class="mi-link mct-edu-bt" aria-expanded="' +
+      !!_mobCart.edu +
+      '" onclick="mobCartEdu()">' +
+      MOB_CART_EDU_PERGUNTA[k] +
+      ' <i class="ph ph-caret-down" aria-hidden="true"></i></button>' +
+      (_mobCart.edu ? '<p class="mct-edu">' + edu.corpo + '</p>' : '')
+    : '';
+
+  _mobCartFolha(
+    _mobCartCab(_mobEsc(nome), null, txt) +
+      eduHtml +
+      corpo +
+      '<button type="button" class="mi-link" onclick="mobCartRanking(\'' +
+      k +
+      '\')">Ver o ranking de ' +
+      _mobEsc(nome) +
+      ' <i class="ph ph-caret-right" aria-hidden="true"></i></button>',
+    nome,
+    'classe:' + k
+  );
+}
+
+/** "O que são ações?": o texto da classe abre e fecha ali mesmo. */
+function mobCartEdu() {
+  _mobCart.edu = !_mobCart.edu;
+  _mobCartRepintarFolha();
+}
+
+/**
+ * Folha de um ativo do plano. `ref` é a posição na lista do plano (o toque na
+ * linha) ou o ticker (o redesenho, que sobrevive a uma troca de posição).
+ */
+function mobCartAtivo(ref) {
+  const plano = _mobCart.plano;
+  if (!plano) return;
+  const itens = _mobCartItens(plano);
+  let i = typeof ref === 'number' ? ref : -1;
+  if (typeof ref === 'string') i = itens.findIndex((x) => x.ticker === ref);
+  const it = itens[i];
+  if (!it) {
+    // O ativo saiu do plano (troca, nova lente): volta para a classe dele.
+    if (_mobCart.classeAtivo) return mobCartClasse(_mobCart.classeAtivo);
+    return mobFolhaFechar();
+  }
+  const k = it.classe;
+  _mobCart.classeAtivo = k;
+  const nome = _mobCartNome(k);
+  const rot = typeof cartRotuloAtivo === 'function' ? cartRotuloAtivo(it) : { codigo: it.ticker };
+  const rk = _mobCartAtivoRank(it.ticker);
+  const setor = typeof cartLinhaSetor === 'function' ? cartLinhaSetor(it).texto : it.nome || '';
+  const qtd =
+    it.quantidade != null && it.unidade && typeof motorQtdRotulo === 'function'
+      ? motorQtdRotulo(it) + ' · '
+      : '';
+  const feito = _mobCartCompradoNoMes(it.ticker) > 0.009;
+  // Com o cartão aberto, a confiança já aparece nele; sem ele, vai na linha.
+  const conf =
+    rk && typeof cartCardAtivo !== 'function'
+      ? '<span class="mct-tag' +
+        (rk.confianca === 'alta' ? '' : ' amb') +
+        '">' +
+        (rk.confianca === 'insuficiente' ? 'dados insuficientes' : 'confiança ' + rk.confianca) +
+        '</span>'
+      : '';
+  // O cartão do ranking, aberto: pilares, justificativa, o que falta, de
+  // onde veio cada número e os alertas. O mesmo do computador.
+  let card = '';
+  if (rk && typeof cartCardAtivo === 'function') {
+    card = cartCardAtivo(rk, 0).replace('class="cart-score-card', 'class="cart-score-card aberto');
+  } else if (it.justificativa) {
+    card = '<p class="mf-txt">' + _mobEsc(it.justificativa) + '</p>';
+  }
+  _mobCartFolha(
+    _mobCartCab(_mobEsc(rot.codigo), ["mobCartClasse('" + k + "')", _mobEsc(nome)]) +
+      '<p class="mct-ativo-lin">' +
+      _mobEsc(setor) +
+      ' ' +
+      _mobCartNota(it.score) +
+      conf +
+      '</p>' +
+      '<div class="mpp-kv mct-kv"><span>Sugestão deste mês</span><b class="valor-mascarado">' +
+      _mobEsc(qtd + _mobDreFmt(it.valorInvestido)) +
+      '</b></div>' +
+      (it.preco
+        ? '<p class="mpp-nota">a <span class="valor-mascarado">' +
+          _mobEsc(_mobDreFmt(it.preco)) +
+          '</span>, cotação de hoje</p>'
+        : '') +
+      (it.trocadoDe
+        ? '<p class="mct-troca"><span class="mct-tag">trocada por você no lugar de ' +
+          _mobEsc(it.trocadoDe) +
+          '</span><button type="button" class="mi-link" onclick="mobCartDesfazerTroca(\'' +
+          _mobEsc(it.ticker) +
+          '\')">Desfazer</button></p>'
+        : '') +
+      '<div class="mct-card">' +
+      card +
+      '</div>' +
+      '<div class="mct-bts"><button type="button" class="ln-bt f" onclick="mobCartRegistrarDaFolha(' +
+      i +
+      ')">' +
+      (feito ? 'Registrar outra compra' : 'Registrar compra') +
+      '</button><button type="button" class="ln-bt" onclick="mobCartTrocar(\'' +
+      _mobEsc(it.ticker) +
+      "','" +
+      _mobEsc(k) +
+      '\')">Trocar</button></div>' +
+      '<button type="button" class="mi-link" onclick="mobCartRanking(\'' +
+      k +
+      '\')">Ver no ranking de ' +
+      _mobEsc(nome) +
+      ' <i class="ph ph-caret-right" aria-hidden="true"></i></button>',
+    String(rot.codigo),
+    'ativo:' + it.ticker
+  );
+}
+
+/** O formulário de operação abre por cima: a folha fecha antes. */
+function mobCartRegistrarDaFolha(i) {
+  mobFolhaFechar();
+  mobCartRegistrar(i);
+}
+
+/** Volta ao ativo que o motor escolheu; a folha repinta com o plano novo. */
+function mobCartDesfazerTroca(ticker) {
+  if (typeof cartDesfazerTroca === 'function') cartDesfazerTroca(ticker);
+}
+
+function mobCartTrocar(ticker, classe) {
+  mobFolhaFechar();
+  if (typeof cartAbrirTroca === 'function') cartAbrirTroca(ticker, classe);
+}
+
+/** Ranking: o do computador (busca, classes, ver mais), dentro da folha. */
+function mobCartRanking(classe) {
+  const painel = _mobCartFolha(
+    _mobCartCab('Ranking') + '<div class="mct-slot mct-slot-rank"></div>',
+    'Ranking',
+    'ranking'
+  );
+  _mobCartHospedar(painel, ['sub', 'ranking', 'aviso']);
+  if (classe && typeof cartTrocarClasseRanking === 'function') cartTrocarClasseRanking(classe);
+}
+
+/** Por que esses ativos? A lente (que dá para trocar) e o peso de cada pilar. */
+function mobCartPorque() {
+  if (typeof MOTOR_LENTES === 'undefined' || typeof cartLenteAtiva !== 'function') return;
+  const ativa = cartLenteAtiva();
+  const padrao =
+    typeof MOTOR_LENTE_POR_OBJETIVO !== 'undefined' && typeof cartEstado !== 'undefined'
+      ? MOTOR_LENTE_POR_OBJETIVO[cartEstado.objetivo] || 'equilibrio'
+      : 'equilibrio';
+  const lentes = Object.keys(MOTOR_LENTES)
+    .map((id) => {
+      const l = MOTOR_LENTES[id];
+      const on = id === ativa;
+      return (
+        '<button type="button" class="mf-opcao mct-op' +
+        (on ? ' on' : '') +
+        '" role="radio" aria-checked="' +
+        on +
+        '" onclick="mobCartLente(\'' +
+        id +
+        '\')"><span class="mf-radio" aria-hidden="true"></span><span class="mf-opcao-txt"><b>' +
+        _mobEsc(l.nome) +
+        (id === padrao ? ' <span class="mct-padrao">· padrão do seu objetivo</span>' : '') +
+        '</b><small>' +
+        _mobEsc(l.resumo) +
+        '</small></span></button>'
+      );
+    })
+    .join('');
+  const l = MOTOR_LENTES[ativa];
+  const pilares = typeof MOTOR_PILARES !== 'undefined' ? MOTOR_PILARES : [];
+  const pesos = (l && l.pesos) || {};
+  const soma = pilares.reduce((s, p) => s + (Number(pesos[p]) || 0), 0) || 1;
+  const nomesP = typeof MOTOR_PILAR_NOMES !== 'undefined' ? MOTOR_PILAR_NOMES : {};
+  const pesosHtml = pilares
+    .map(
+      (p) =>
+        '<div class="mpp-kv mct-kv"><span>' +
+        _mobEsc(nomesP[p] || p) +
+        '</span><b>' +
+        Math.round(((Number(pesos[p]) || 0) / soma) * 100) +
+        '%</b></div>'
+    )
+    .join('');
+  _mobCartFolha(
+    _mobCartCab(
+      'Por que esses ativos?',
+      null,
+      'Cada ativo ganha uma nota de 0 a 100 em cinco pilares. A lente diz quanto cada pilar pesa; os mais bem pontuados de cada classe entram no aporte.'
+    ) +
+      '<h4 class="mct-h4">Lente</h4><div class="mf-opcoes" role="radiogroup" aria-label="Lente">' +
+      lentes +
+      '</div><h4 class="mct-h4">Na lente ' +
+      _mobEsc(l ? l.nome : '') +
+      ', a nota soma</h4><div class="mct-kvs">' +
+      pesosHtml +
+      '</div><div class="mct-bts mct-bts-2"><button type="button" class="ln-bt" onclick="mobCartRanking()">Ver o ranking</button><button type="button" class="ln-bt n" onclick="mobCartCriterios()">Critérios de cada pilar</button></div>',
+    'Por que esses ativos?',
+    'porque'
+  );
+}
+
+/** Trocar a lente rebusca o universo; a folha se repinta quando o plano volta. */
+function mobCartLente(id) {
+  if (typeof cartTrocarLente !== 'function') return;
+  cartTrocarLente(id);
+  mobCartPorque();
+}
+
+function mobCartCriterios() {
+  const painel = _mobCartFolha(
+    _mobCartCab('Critérios de cada pilar', ['mobCartPorque()', 'Por que esses ativos?']) +
+      '<div class="mct-slot"></div>',
+    'Critérios de cada pilar',
+    'criterios'
+  );
+  _mobCartHospedar(painel, ['criterios']);
+}
+
+/** Como teria ido? A simulação do computador (histórico e projeção). */
+function mobCartHist() {
+  const painel = _mobCartFolha(
+    _mobCartCab('Como teria ido?') + '<div class="mct-slot mct-slot-sim"></div>',
+    'Como teria ido?',
+    'hist'
+  );
+  _mobCartHospedar(painel, ['sim']);
+  // O gráfico foi desenhado com o tamanho de onde estava (escondido).
+  window.dispatchEvent(new Event('resize'));
+}
+
+/** Seu perfil e o aporte: cada resposta, o aporte do mês e a divisão. */
+function mobCartPerfil() {
+  if (typeof cartEstado === 'undefined' || !cartEstado.perfil) return;
+  const e = cartEstado;
+  const linha = (q, valor) =>
+    '<button type="button" class="mpp-lin mct-resp-lin" onclick="mobCartPergunta(\'' +
+    q +
+    '\')"><span class="mpp-lin-nm"><small>' +
+    MOB_CART_PERGUNTAS[q].rotulo +
+    '</small><b>' +
+    _mobEsc(valor) +
+    '</b></span><span></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>';
+  const tol =
+    e.tolerancia ||
+    (typeof cartToleranciaInferida === 'function' && cartToleranciaInferida(e.perfil));
+  const origem =
+    _mobCart.plano && _mobCart.plano.origemPatrimonio ? _mobCart.plano.origemPatrimonio : null;
+  const linhas =
+    linha('tolerancia', _mobCartOpcaoTitulo('tolerancia', tol) || '—') +
+    linha('objetivo', _mobCartOpcaoTitulo('objetivo', e.objetivo) || '—') +
+    linha('prazo', _mobCartOpcaoTitulo('prazo', e.prazoAnos) || '—') +
+    // O valor digitado só conta quando o app não tem investimentos
+    // registrados; com eles, a pergunta não muda nada e fica de fora.
+    (origem === 'carteira'
+      ? ''
+      : linha(
+          'patrimonio',
+          e.patrimonio != null ? _mobPatR(e.patrimonio) : 'o que estiver em Meu patrimônio'
+        ));
+  const msg =
+    (typeof CART_MENSAGENS !== 'undefined' &&
+      (CART_MENSAGENS[e.perfil] || CART_MENSAGENS.Moderado)) ||
+    {};
+  const valores = [500, 1000, 2000, 5000];
+  const cap = Number(e.capital) || 0;
+  const outroAtivo = _mobCart.outro || valores.indexOf(cap) < 0;
+  const vals =
+    valores
+      .map(
+        (v) =>
+          '<button type="button" aria-pressed="' +
+          (v === cap && !_mobCart.outro) +
+          '" onclick="mobCartMudarAporte(' +
+          v +
+          ')">' +
+          v.toLocaleString('pt-BR') +
+          '</button>'
+      )
+      .join('') +
+    '<button type="button" aria-pressed="' +
+    outroAtivo +
+    '" onclick="mobCartAporteOutro()">Outro</button>';
+  const campo = outroAtivo
+    ? '<div class="mct-outro"><label class="mf-campo-caixa mct-campo"><span>R$</span><input type="text" inputmode="decimal" id="mobCartAporteValor" data-sem-foco="1" value="' +
+      cap.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+      '" oninput="if (typeof aplicarMascaraBRL === \'function\') aplicarMascaraBRL(this)" aria-label="Aporte do mês em reais"></label><button type="button" class="ln-bt f" onclick="mobCartAporteUsar()">Usar</button></div>'
+    : '';
+  const alloc = typeof cartAlocacaoAlvo === 'function' ? cartAlocacaoAlvo() : {};
+  const ks = _mobCartClasses();
+  const legenda = ks
+    .map(
+      (k) =>
+        '<span class="mct-leg"><span class="mct-dot" style="background:' +
+        MOB_CART_CORES[k] +
+        '"></span>' +
+        _mobEsc(_mobCartNome(k)) +
+        '<b>' +
+        Math.round(Number(alloc[k]) || 0) +
+        '%</b></span>'
+    )
+    .join('');
+  const ligado = typeof cartCustomAtivo === 'function' && cartCustomAtivo();
+  _mobCartFolha(
+    _mobCartCab('Seu perfil e o aporte') +
+      '<div class="mct-resps">' +
+      linhas +
+      '</div><div class="mct-perfil"><p><b>Perfil ' +
+      _mobEsc(e.perfil) +
+      '</b></p><p>' +
+      (msg.texto || '') +
+      '</p></div><h4 class="mct-h4">Aporte deste mês</h4><div class="mpp-vals mct-vals">' +
+      vals +
+      '</div>' +
+      campo +
+      '<h4 class="mct-h4">Divisão ' +
+      (ligado ? 'que você montou' : 'do perfil') +
+      '</h4>' +
+      _mobCartBarra('', alloc) +
+      '<div class="mct-legs">' +
+      legenda +
+      '</div>' +
+      (ligado
+        ? '<p class="mct-custom"><span class="mct-tag">Personalizada por você</span><button type="button" class="mi-link" onclick="cartRestaurarRecomendacao()"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i> Voltar à sugestão padrão</button></p>'
+        : '') +
+      '<div class="mct-bts"><button type="button" class="ln-bt" onclick="mobCartPersonalizar()">' +
+      (ligado ? 'Ajustar a divisão' : 'Personalizar a divisão') +
+      '</button><button type="button" class="ln-bt n" onclick="mobFolhaFechar()">Pronto</button></div>' +
+      '<button type="button" class="mi-link" onclick="mobCartRefazer()">Refazer as perguntas <i class="ph ph-caret-right" aria-hidden="true"></i></button>',
+    'Seu perfil e o aporte',
+    'perfil'
+  );
+}
+
+/** Título da opção marcada, lido do próprio questionário. */
+function _mobCartOpcaoTitulo(q, val) {
+  if (val == null) return '';
+  const b = document.querySelector(
+    '.cart-q-opt[data-q="' + q + '"][data-val="' + String(val) + '"] .title'
+  );
+  return b ? b.textContent : '';
+}
+
+function mobCartMudarAporte(v) {
+  _mobCart.outro = false;
+  if (typeof cartAplicarRespostas === 'function') cartAplicarRespostas({ capital: v });
+  mobCartPerfil();
+}
+
+function mobCartAporteOutro() {
+  _mobCart.outro = true;
+  mobCartPerfil();
+  const campo = document.getElementById('mobCartAporteValor');
+  if (campo) campo.focus({ preventScroll: true });
+}
+
+function mobCartAporteUsar() {
+  const campo = document.getElementById('mobCartAporteValor');
+  const v = campo && typeof parseBRL === 'function' ? parseBRL(campo.value) : 0;
+  if (!(v > 0)) {
+    if (typeof mostrarToast === 'function') mostrarToast('Digite um valor maior que zero.', 'erro');
+    return;
+  }
+  _mobCart.outro = false;
+  if (typeof cartAplicarRespostas === 'function') cartAplicarRespostas({ capital: v });
+  mobCartPerfil();
+}
+
+function mobCartPersonalizar() {
+  mobFolhaFechar();
+  if (typeof cartAbrirCustom === 'function') cartAbrirCustom();
+}
+
+function mobCartRefazer() {
+  mobFolhaFechar();
+  if (typeof cartEditarPerfil === 'function') cartEditarPerfil();
+}
+
+/** Uma resposta do questionário, com o perfil que ela produz. */
+function mobCartPergunta(q) {
+  const def = MOB_CART_PERGUNTAS[q];
+  if (!def || typeof cartEstado === 'undefined') return;
+  const e = cartEstado;
+  const volta = ['mobCartPerfilVoltar()', 'Seu perfil'];
+  if (q === 'patrimonio') {
+    _mobCartFolha(
+      _mobCartCab(def.titulo, volta) +
+        '<label class="mf-campo">Valor já investido<span class="mf-campo-caixa"><span>R$</span><input type="text" inputmode="decimal" id="mobCartPatrimonio" placeholder="0,00" value="' +
+        (e.patrimonio != null
+          ? Number(e.patrimonio).toLocaleString('pt-BR', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })
+          : '') +
+        '" oninput="if (typeof aplicarMascaraBRL === \'function\') aplicarMascaraBRL(this)"></span></label>' +
+        '<p class="mpp-nota">Só conta enquanto Meu patrimônio não tem investimentos registrados. Em branco, a carteira começa do zero.</p>' +
+        '<div class="mct-bts"><button type="button" class="ln-bt f" onclick="mobCartSalvarResposta(\'patrimonio\')">Salvar e refazer a sugestão</button><button type="button" class="ln-bt n" onclick="mobCartPerfilVoltar()">Cancelar</button></div>',
+      def.titulo,
+      'pergunta:' + q
+    );
+    return;
+  }
+  const atual =
+    q === 'tolerancia'
+      ? e.tolerancia ||
+        (typeof cartToleranciaInferida === 'function' ? cartToleranciaInferida(e.perfil) : null)
+      : q === 'objetivo'
+        ? e.objetivo
+        : String(e.prazoAnos);
+  const marcada = _mobCart.escolha != null ? _mobCart.escolha : atual;
+  const ops = Array.prototype.map.call(
+    document.querySelectorAll('.cart-q-opt[data-q="' + q + '"]'),
+    (b) => ({
+      val: b.dataset.val,
+      t: (b.querySelector('.title') || b).textContent,
+      s: (b.querySelector('.sub') || { textContent: '' }).textContent,
+    })
+  );
+  const opsHtml = ops
+    .map((o) => {
+      const on = String(o.val) === String(marcada);
+      return (
+        '<button type="button" class="mf-opcao mct-op' +
+        (on ? ' on' : '') +
+        '" role="radio" aria-checked="' +
+        on +
+        '" onclick="mobCartEscolher(\'' +
+        _mobEsc(o.val) +
+        '\')"><span class="mf-radio" aria-hidden="true"></span><span class="mf-opcao-txt"><b>' +
+        _mobEsc(o.t) +
+        '</b><small>' +
+        _mobEsc(o.s) +
+        '</small></span>' +
+        (String(o.val) === String(atual) ? '<span class="mct-tag">resposta atual</span>' : '') +
+        '</button>'
+      );
+    })
+    .join('');
+  // O perfil que a resposta marcada produz, antes de salvar.
+  const tolFinal =
+    q === 'tolerancia'
+      ? marcada
+      : e.tolerancia ||
+        (typeof cartToleranciaInferida === 'function' ? cartToleranciaInferida(e.perfil) : null);
+  const objFinal = q === 'objetivo' ? marcada : e.objetivo;
+  const novo = typeof cartPerfilDe === 'function' ? cartPerfilDe(tolFinal, objFinal) : e.perfil;
+  let info =
+    novo === e.perfil
+      ? 'Com essa resposta o perfil <b>continua ' + _mobEsc(novo) + '</b>'
+      : 'Com essa resposta o perfil <b>passa a ser ' + _mobEsc(novo) + '</b>';
+  if (q === 'prazo') info += '; a divisão entre as classes se ajusta ao prazo.';
+  else if (tolFinal === 'acima_25' && objFinal !== 'aumentar')
+    info += ': o Arrojado só vem junto com o objetivo Aumentar patrimônio.';
+  else info += '.';
+  _mobCartFolha(
+    _mobCartCab(def.titulo, volta) +
+      '<div class="mf-opcoes" role="radiogroup" aria-label="' +
+      _mobEsc(def.titulo) +
+      '">' +
+      opsHtml +
+      '</div><div class="mf-info mct-info"><i class="ph ph-info" aria-hidden="true"></i><span>' +
+      info +
+      '</span></div><div class="mct-bts"><button type="button" class="ln-bt f" onclick="mobCartSalvarResposta(\'' +
+      q +
+      '\')">Salvar e refazer a sugestão</button><button type="button" class="ln-bt n" onclick="mobCartPerfilVoltar()">Cancelar</button></div>',
+    def.titulo,
+    'pergunta:' + q
+  );
+}
+
+function mobCartEscolher(val) {
+  _mobCart.escolha = val;
+  _mobCartRepintarFolha();
+}
+
+function mobCartPerfilVoltar() {
+  _mobCart.escolha = null;
+  mobCartPerfil();
+}
+
+function mobCartSalvarResposta(q) {
+  if (typeof cartAplicarRespostas !== 'function') return;
+  if (q === 'patrimonio') {
+    const campo = document.getElementById('mobCartPatrimonio');
+    const txt = campo ? campo.value.trim() : '';
+    const v = txt && typeof parseBRL === 'function' ? parseBRL(txt) : null;
+    cartAplicarRespostas({ patrimonio: txt === '' ? null : v || 0 });
+  } else if (_mobCart.escolha != null) {
+    const val = _mobCart.escolha;
+    if (q === 'tolerancia') cartAplicarRespostas({ tolerancia: val });
+    else if (q === 'objetivo') cartAplicarRespostas({ objetivo: val });
+    else if (q === 'prazo') cartAplicarRespostas({ prazoAnos: parseFloat(val) });
+  }
+  _mobCart.escolha = null;
+  mobCartPerfil();
+}
+
+/** De onde vêm os dados? Cobertura por classe, avisos do motor e a procedência. */
+function mobCartDados() {
+  const plano = _mobCart.plano;
+  const m = typeof cartMotor !== 'undefined' ? cartMotor : {};
+  const cob = _mobCartCobertura();
+  let resumo;
+  if (m.exemplo)
+    resumo =
+      '<b>Dados de exemplo da demonstração</b>: as notas e os preços são inventados, só para mostrar o que a tela faz.';
+  else if (cob.total)
+    resumo =
+      '<b>' +
+      cob.pontuados +
+      ' de ' +
+      cob.total +
+      ' ativos</b> com nota, com ' +
+      Math.round(cob.cobertura * 100) +
+      '% dos indicadores encontrados.' +
+      (m.buscadoEm ? ' Lidos ' + _mobCartQuando(m.buscadoEm) + '.' : '');
+  else resumo = 'Ainda não há indicadores lidos.';
+  if (m.erro) resumo += ' A última busca falhou: ' + _mobEsc(m.erro);
+  const retidas = plano ? _mobCartRetidas(plano) : [];
+  const porClasse = _mobCartClasses()
+    .map((k) => {
+      let v;
+      if (k === 'rf')
+        v =
+          m.titulosRf && m.titulosRf.length
+            ? '<span class="mct-q-vl">taxas do Tesouro ' +
+              (m.exemplo ? 'de exemplo' : 'de hoje') +
+              '</span>'
+            : '<span class="mpp-amb">sem as taxas do Tesouro agora</span>';
+      else {
+        const c = _mobCartCobertura(k);
+        if (!c.total) return '';
+        v =
+          '<b' +
+          (c.pontuados ? '' : ' class="mpp-amb"') +
+          '>' +
+          c.pontuados +
+          ' de ' +
+          c.total +
+          '</b>';
+      }
+      return (
+        '<div class="mpp-kv mct-kv"><span>' + _mobEsc(_mobCartNome(k)) + '</span>' + v + '</div>'
+      );
+    })
+    .join('');
+  const retidoTotal = plano ? Number(plano.retido) || 0 : 0;
+  const avisos = ((plano && plano.avisos) || [])
+    .map((a) => {
+      const i = String(a).indexOf(':');
+      return (
+        '<p class="mct-aviso"><i class="ph ph-info" aria-hidden="true"></i><span>' +
+        (i > 0 ? '<b>' + _mobEsc(a.slice(0, i)) + ':</b>' + _mobEsc(a.slice(i + 1)) : _mobEsc(a)) +
+        '</span></p>'
+      );
+    })
+    .join('');
+  const painel = _mobCartFolha(
+    _mobCartCab('De onde vêm os dados?', null, resumo) +
+      '<div class="mct-kvs">' +
+      porClasse +
+      (retidas.length && retidoTotal > 0.5
+        ? '<div class="mpp-kv mct-kv forte"><span>Retido até os dados chegarem</span><b class="valor-mascarado">' +
+          _mobPatR(retidoTotal) +
+          '</b></div>'
+        : '') +
+      '</div>' +
+      (avisos ? '<h4 class="mct-h4">Avisos do motor</h4>' + avisos : '') +
+      '<h4 class="mct-h4">Em cada ativo, a origem do número</h4><p class="mct-p">Ao abrir um ativo aparecem a fonte e a data de cada indicador. Dado com mais de ' +
+      (typeof CART_VALIDADE_DIAS !== 'undefined' ? CART_VALIDADE_DIAS : 45) +
+      ' dias aparece marcado como vencido.</p>' +
+      '<h4 class="mct-h4">Sem dado não vira nota baixa</h4><p class="mct-p">Com menos de 60% dos indicadores, a nota é puxada para o meio (50); com menos de 30%, o ativo fica sem nota.</p>' +
+      '<h4 class="mct-h4">Detalhes do motor</h4><div class="mct-slot mct-slot-status"></div>' +
+      '<div class="mct-bts"><button type="button" class="ln-bt" onclick="cartAtualizarMotor()">Atualizar agora</button><button type="button" class="ln-bt n" onclick="mobFolhaFechar()">Pronto</button></div>',
+    'De onde vêm os dados?',
+    'dados'
+  );
+  _mobCartHospedar(painel, ['status']);
+}
+
+/** O aviso de risco inteiro (a tela mostra só a linha de resumo). */
+function mobCartRisco() {
+  const painel = _mobCartFolha(
+    _mobCartCab('Aviso de risco') + '<div class="mct-slot mct-slot-risco"></div>',
+    'Aviso de risco',
+    'risco'
+  );
+  _mobCartHospedar(painel, ['risco']);
 }
 
 /**
@@ -4907,71 +5926,6 @@ function mobRenderBens() {
       .join('') +
     faturas +
     '</div>';
-}
-
-// ------------------------------------------------------------
-// Carteira no celular: cabeçalho e seções recolhidas
-// ------------------------------------------------------------
-// O perfil vira um chip que reabre o questionário; "Sobre o perfil" abre o
-// texto ali mesmo; os atalhos são os do desktop (personalizar, voltar à
-// recomendação, atualizar os dados). Ranking, simulação e critérios ficam
-// atrás de uma linha cada: estão a um toque, mas não empurram a lista de
-// compras para longe.
-var _mobCartSobre = false;
-
-function mobRenderCarteiraCab() {
-  const el = document.getElementById('cartMobCab');
-  if (!el || typeof cartEstado === 'undefined') return;
-  const p = cartEstado.perfil;
-  if (!p) {
-    el.innerHTML = '';
-    return;
-  }
-  const msg =
-    (typeof CART_MENSAGENS !== 'undefined' && (CART_MENSAGENS[p] || CART_MENSAGENS.Moderado)) || {};
-  const ligado = typeof cartCustomAtivo === 'function' && cartCustomAtivo();
-  el.innerHTML =
-    '<div class="mcc-topo"><span class="mcc-rot">Carteira sugerida</span>' +
-    '<button type="button" class="mcc-chip" onclick="cartEditarPerfil()" aria-label="Editar perfil e aporte">' +
-    _mobEsc(p) +
-    ' · <span class="valor-mascarado">' +
-    _mobEsc('R$ ' + Math.round(cartEstado.capital || 0).toLocaleString('pt-BR')) +
-    '</span>/mês <i class="ph ph-pencil-simple"></i></button></div>' +
-    (ligado
-      ? '<p class="mcc-tag"><i class="ph ph-sliders-horizontal"></i> Personalizada por você</p>'
-      : '') +
-    '<button type="button" class="mcc-sobre" aria-expanded="' +
-    _mobCartSobre +
-    '" onclick="mobCartAlternarSobre()">Sobre o perfil ' +
-    _mobEsc(p.toLowerCase()) +
-    ' <i class="ph ph-caret-down"></i></button>' +
-    (_mobCartSobre && msg.texto ? '<p class="mcc-msg">' + msg.texto + '</p>' : '') +
-    '<div class="mcc-botoes"><button type="button" onclick="cartAbrirCustom()"><i class="ph ph-sliders-horizontal"></i> ' +
-    (ligado ? 'Ajustar minha carteira' : 'Personalizar classes') +
-    '</button>' +
-    (ligado
-      ? '<button type="button" onclick="cartRestaurarRecomendacao()" aria-label="Voltar à sugestão padrão"><i class="ph ph-arrow-counter-clockwise"></i></button>'
-      : '') +
-    '<button type="button" onclick="cartAtualizarMotor()" aria-label="Atualizar a sugestão"><i class="ph ph-arrows-clockwise"></i></button></div>';
-}
-
-function mobCartAlternarSobre() {
-  _mobCartSobre = !_mobCartSobre;
-  mobRenderCarteiraCab();
-}
-
-/** Abre ou fecha uma seção recolhida da Carteira (rank, sim, crit). */
-function mobCartSecao(nome, abrir) {
-  const sec = document.getElementById('carteira');
-  if (!sec) return;
-  const cls = 'mob-aberto-' + nome;
-  const on = typeof abrir === 'boolean' ? abrir : !sec.classList.contains(cls);
-  sec.classList.toggle(cls, on);
-  const row = document.getElementById('mobCartRow' + nome.charAt(0).toUpperCase() + nome.slice(1));
-  if (row) row.setAttribute('aria-expanded', on ? 'true' : 'false');
-  // O gráfico da simulação é desenhado num canvas escondido: ao abrir, ele
-  // precisa do tamanho real.
-  if (on && nome === 'sim') window.dispatchEvent(new Event('resize'));
 }
 
 /** Resultado do simulador no celular: Investindo ou INSS, uma aba de cada vez. */

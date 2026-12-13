@@ -158,6 +158,10 @@ var cartEstado = {
   perfil: null, // 'Conservador' | 'Moderado' | 'Arrojado'
   capital: 1000, // aporte mensal (padrão realista; era 10 mil, que ancorava alto demais)
   objetivo: null, // 'preservar' | 'renda' | 'aposentadoria' | 'aumentar'
+  // A resposta de quanto aceita ver cair. Guardada (antes só o perfil
+  // resultante ficava) para o celular poder mudar uma resposta de cada vez
+  // sem refazer o questionário.
+  tolerancia: null, // 'nao_aceito' | 'ate_15' | 'acima_25'
   prazoAnos: 10,
   // O universo vem SEMPRE do ranking. A carteira modelo continua a existir
   // como reserva declarada quando uma classe volta vazia — mas isso é
@@ -231,6 +235,7 @@ function carregarCarteiraCliente() {
     cartEstado.perfil = saved.perfil;
     cartEstado.capital = saved.capital || 10000;
     cartEstado.objetivo = saved.objetivo || null;
+    cartEstado.tolerancia = saved.tolerancia || cartToleranciaInferida(saved.perfil);
     cartEstado.prazoAnos = saved.prazoAnos != null ? saved.prazoAnos : 10;
     cartEstado.patrimonio = saved.patrimonio != null ? saved.patrimonio : null;
     cartEstado.lente = saved.lente || null;
@@ -285,6 +290,7 @@ function cartSalvarEstado() {
       perfil: cartEstado.perfil,
       capital: cartEstado.capital,
       objetivo: cartEstado.objetivo,
+      tolerancia: cartEstado.tolerancia,
       prazoAnos: cartEstado.prazoAnos,
       patrimonio: cartEstado.patrimonio,
       lente: cartEstado.lente,
@@ -338,6 +344,7 @@ function cartPreencherQuestionario() {
       .forEach((b) => b.classList.remove('selected'));
     alvo.classList.add('selected');
   }
+  marcar('tolerancia', cartEstado.tolerancia);
   marcar('objetivo', cartEstado.objetivo);
   marcar('prazo', cartEstado.prazoAnos);
 
@@ -364,17 +371,8 @@ function cartConcluirQuestionario() {
   if (!tolerancia || !objetivo)
     return mostrarToast('Responda às 2 perguntas antes de continuar.', 'erro');
 
-  // Calcular perfil
-  let perfil;
-  if (tolerancia === 'nao_aceito') {
-    perfil = 'Conservador';
-  } else if (tolerancia === 'ate_15') {
-    perfil = 'Moderado';
-  } else {
-    perfil = objetivo === 'aumentar' ? 'Arrojado' : 'Moderado';
-  }
-
-  cartEstado.perfil = perfil;
+  cartEstado.perfil = cartPerfilDe(tolerancia, objetivo);
+  cartEstado.tolerancia = tolerancia;
   cartEstado.objetivo = objetivo;
   var prazoEl = document.querySelector('.cart-q-opt[data-q="prazo"].selected');
   cartEstado.prazoAnos = prazoEl ? parseFloat(prazoEl.dataset.val) : 10;
@@ -390,6 +388,55 @@ function cartConcluirQuestionario() {
 
   document.getElementById('cartQuestionnaire').style.display = 'none';
   cartRenderizarTela();
+}
+
+/**
+ * O perfil que as respostas produzem. Arrojado pede as duas coisas: aceitar
+ * ver cair mais de 25% E querer aumentar o patrimônio; quem aceita a queda
+ * mas guarda para a aposentadoria continua Moderado.
+ */
+function cartPerfilDe(tolerancia, objetivo) {
+  if (tolerancia === 'nao_aceito') return 'Conservador';
+  if (tolerancia === 'ate_15') return 'Moderado';
+  return objetivo === 'aumentar' ? 'Arrojado' : 'Moderado';
+}
+
+/**
+ * Carteiras salvas antes de a tolerância ser guardada: a resposta que leva
+ * ao perfil que ficou. (Moderado pode ter vindo de "acima de 25%" sem o
+ * objetivo de aumentar; "até 15%" dá o mesmo perfil, e a pessoa vê e muda.)
+ */
+function cartToleranciaInferida(perfil) {
+  if (perfil === 'Conservador') return 'nao_aceito';
+  if (perfil === 'Arrojado') return 'acima_25';
+  return perfil ? 'ate_15' : null;
+}
+
+/**
+ * Muda respostas do questionário sem refazê-lo (no celular cada resposta é
+ * editada sozinha, em "Seu perfil"). O perfil sai da mesma regra do
+ * questionário; trocar o objetivo devolve a lente à do objetivo, como o
+ * questionário faz. Só as chaves presentes em `r` mudam.
+ */
+function cartAplicarRespostas(r) {
+  r = r || {};
+  var lenteAntes = cartLenteAtiva();
+  if (r.tolerancia) cartEstado.tolerancia = r.tolerancia;
+  if (r.objetivo && r.objetivo !== cartEstado.objetivo) {
+    cartEstado.objetivo = r.objetivo;
+    cartEstado.lente = null;
+  }
+  if (r.prazoAnos != null) cartEstado.prazoAnos = r.prazoAnos;
+  if (r.capital != null && r.capital > 0) cartEstado.capital = r.capital;
+  if (r.patrimonio !== undefined) cartEstado.patrimonio = r.patrimonio;
+  cartEstado.perfil = cartPerfilDe(
+    cartEstado.tolerancia || cartToleranciaInferida(cartEstado.perfil),
+    cartEstado.objetivo
+  );
+  cartSalvarEstado();
+  cartRenderizarTela();
+  // A lente decide quais ativos entram na lista curta: mudou, rebusca.
+  if (cartLenteAtiva() !== lenteAntes) cartRenderizarMotor(true);
 }
 
 function cartEditarPerfil() {
@@ -727,6 +774,9 @@ var CART_RANGE_MESES = {
   '30y': 360,
   '50y': 600,
 };
+// Inflação usada para trazer a projeção de longo prazo a dinheiro de hoje.
+var CART_INFLACAO_PROJECAO = 0.04;
+
 function cartRangeEhProjecao(range) {
   return (CART_RANGE_MESES[range] || 36) > 60;
 }
@@ -955,14 +1005,26 @@ function cartRenderizarSimKpis(blended, cdi) {
 
   // A frase existe para quem não lê número: ela diz a mesma coisa que o hero,
   // em português, e é o que faz a seção informar em vez de exibir.
+  // Em 20 ou 50 anos o mesmo real compra bem menos: o número da projeção,
+  // sozinho, parece maior do que é. A segunda leitura desconta uma inflação
+  // de 4% ao ano (a meta de longo prazo fica perto disso) e diz quanto aquilo
+  // vale em dinheiro de hoje. No histórico não se aplica: lá é passado.
+  const ehProjecao = cartRangeEhProjecao(cartEstado.simRange);
   const frase =
     'Aportando ' +
     formatarMoeda(aporteMensal) +
     ' por mês durante ' +
     periodo +
-    ', você teria colocado ' +
+    (ehProjecao ? ', você colocaria ' : ', você teria colocado ') +
     formatarMoeda(totalAportado) +
     ' do próprio bolso.';
+  const vlrHoje = ehProjecao ? vlrFinal / Math.pow(1 + CART_INFLACAO_PROJECAO, months / 12) : null;
+  // "Uns" pede número redondo: sem centavos.
+  const fraseHoje = ehProjecao
+    ? ' Em dinheiro de hoje (inflação de 4% ao ano), esse patrimônio valeria uns <b>R$ ' +
+      Math.round(vlrHoje).toLocaleString('pt-BR') +
+      '</b>.'
+    : '';
 
   const secundarios = [
     {
@@ -991,9 +1053,9 @@ function cartRenderizarSimKpis(blended, cdi) {
   el.innerHTML = `
         <div class="cart-sim-hero">
             <div class="cart-sim-hero-main">
-                <div class="cart-sim-hero-lbl">Patrimônio final estimado</div>
+                <div class="cart-sim-hero-lbl">${ehProjecao ? 'Patrimônio projetado' : 'Patrimônio final estimado'}</div>
                 <div class="cart-sim-hero-val">${formatarMoeda(vlrFinal)}</div>
-                <div class="cart-sim-hero-frase">${frase}</div>
+                <div class="cart-sim-hero-frase">${frase}${fraseHoje}</div>
             </div>
             <div class="cart-sim-hero-delta ${classe(ganho)}">
                 <span class="cart-sim-hero-delta-lbl">Ganho sobre o aportado</span>
@@ -1525,6 +1587,127 @@ async function cartBuscarFundamentos(token, tickers) {
   return fundamentos;
 }
 
+// ── Demonstração (/demo) ──
+//
+// A demonstração não tem conta, então não tem token, e o motor parava em
+// "Sessão expirada": quem abria a Carteira no /demo via o aporte inteiro
+// retido e nenhum ativo. Aqui vão indicadores de EXEMPLO para a tela mostrar
+// o que faz. As empresas e os FIIs são inventados (nenhum ticker de verdade
+// leva número inventado), a fonte se declara "exemplo" em cada ativo, e nada
+// disto é usado fora do modo demonstração.
+var CART_DEMO_ATIVOS = [
+  // ticker, nome, classe, setor (ou tipo do FII), preço
+  ['BEXM4', 'Banco Exemplo', 'acao', 'Bancos', 31.4],
+  ['SEXM3', 'Seguradora Exemplo', 'acao', 'Seguros', 33.2],
+  ['EEXM3', 'Energia Exemplo', 'acao', 'Energia elétrica', 40.1],
+  ['AEXM3', 'Saneamento Exemplo', 'acao', 'Saneamento', 86.5],
+  ['IEXM3', 'Indústria Exemplo', 'acao', 'Bens industriais', 44.8],
+  ['TEXM3', 'Telecom Exemplo', 'acao', 'Telecomunicações', 19.9],
+  ['VEXM3', 'Varejo Exemplo', 'acao', 'Varejo', 12.3],
+  ['MEXM3', 'Mineradora Exemplo', 'acao', 'Mineração', 61.7],
+  ['LEXM11', 'Exemplo Logística', 'fii', 'tijolo', 98.4],
+  ['PEXM11', 'Exemplo Recebíveis', 'fii', 'papel', 9.85],
+  ['HEXM11', 'Exemplo Shoppings', 'fii', 'tijolo', 104],
+  ['CEXM11', 'Exemplo Lajes Corporativas', 'fii', 'tijolo', 72.5],
+  ['BTC', 'Bitcoin', 'cripto', null, 520000],
+  ['ETH', 'Ethereum', 'cripto', null, 19500],
+  ['SOL', 'Solana', 'cripto', null, 1050],
+];
+var CART_DEMO_RF = [
+  // ticker, nome, preço, taxa real a.a., % do CDI, paga juros, liquidez (dias), risco, isento
+  ['TESOURO_SELIC_2029', 'Tesouro Selic 2029', 16420, 0.2, 100, 0, 1, 0, 0],
+  ['TESOURO_IPCA_2035', 'Tesouro IPCA+ 2035', 2210, 7.4, 112, 0, 1, 0, 0],
+  ['TESOURO_PREFIXADO_2031', 'Tesouro Prefixado 2031', 590, 6.1, 108, 0, 1, 0, 0],
+];
+
+/** Gerador determinístico (a mesma demonstração mostra sempre os mesmos números). */
+function cartDemoSorteio(semente) {
+  var s = semente % 2147483647 || 1;
+  return function () {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+/**
+ * Um valor plausível para a métrica: entre o segundo e o penúltimo ponto da
+ * régua dela, onde a nota fica entre fraca e boa — nada de extremos.
+ */
+function cartDemoValor(m, sorte) {
+  var pts = m.pontos || [];
+  if (pts.length < 2) return null;
+  var lo = pts[Math.min(1, pts.length - 1)][0];
+  var hi = pts[Math.max(pts.length - 2, 0)][0];
+  if (hi < lo) {
+    var t = lo;
+    lo = hi;
+    hi = t;
+  }
+  var v = lo + (hi - lo) * sorte();
+  var casas = Math.abs(hi - lo) >= 1000 ? 0 : Math.abs(hi - lo) >= 10 ? 1 : 2;
+  return Number(v.toFixed(casas));
+}
+
+function cartDadosDemo() {
+  var hoje = Date.now();
+  var dataRef = new Date(hoje).toISOString().slice(0, 10);
+  var base = [];
+  var fundamentos = {};
+  CART_DEMO_ATIVOS.forEach(function (x, i) {
+    var classe = x[2];
+    var item = { ticker: x[0], nome: x[1], classe: classe };
+    if (classe === 'acao') item.setor = x[3];
+    if (classe === 'fii') item.tipoFii = x[3];
+    base.push(item);
+    var crit = MOTOR_CRITERIOS[classe === 'fii' && x[3] === 'papel' ? 'fiiPapel' : classe] || {};
+    var sorte = cartDemoSorteio(7919 * (i + 3));
+    var f = {
+      preco: x[4],
+      setor: item.setor || null,
+      tipoFii: item.tipoFii || null,
+      fonte: 'exemplo',
+      fonteRotulo: 'Exemplo da demonstração, não é dado de mercado',
+      dataReferencia: dataRef,
+      atualizadoEm: hoje,
+    };
+    Object.keys(crit).forEach(function (pilar) {
+      (crit[pilar] || []).forEach(function (m) {
+        f[m.id] = cartDemoValor(m, sorte);
+      });
+    });
+    fundamentos[x[0]] = f;
+  });
+  var titulosRf = CART_DEMO_RF.map(function (t) {
+    base.push({ ticker: t[0], nome: t[1], classe: 'rf' });
+    return {
+      ticker: t[0],
+      nome: t[1],
+      preco: t[2],
+      taxaRealAnual: t[3],
+      premioSobreCdi: t[4],
+      geraRendaPeriodica: t[5],
+      liquidezDias: t[6],
+      riscoEmissor: t[7],
+      isentoIR: t[8],
+      fonte: 'exemplo',
+      fonteRotulo: 'Exemplo da demonstração, não é dado de mercado',
+      dataReferencia: dataRef,
+      atualizadoEm: hoje,
+    };
+  });
+  return {
+    base: base,
+    fundamentos: fundamentos,
+    pendencias: [],
+    titulosRf: titulosRf,
+    indicadores: null,
+    premissasDegradadas: false,
+    ranking: null,
+    fallback: [],
+    exemplo: true,
+  };
+}
+
 /**
  * Monta o universo e busca os dados de que ele precisa.
  *
@@ -1536,6 +1719,7 @@ async function cartBuscarFundamentos(token, tickers) {
  * para o browser.
  */
 async function cartBuscarDadosMotor() {
+  if (typeof window !== 'undefined' && window.__APPLIQUEI_DEMO__) return cartDadosDemo();
   var token = await cartTokenFirebase();
   if (!token) throw new Error('Sessão expirada — entre novamente para o motor buscar os dados.');
 
@@ -1792,6 +1976,7 @@ async function cartRenderizarMotor(forcar) {
     cartMotor.rankingServidor = dados.ranking;
     cartMotor.fallback = dados.fallback || [];
     cartMotor.pendencias = dados.pendencias || [];
+    cartMotor.exemplo = !!dados.exemplo;
     cartMotor.buscadoEm = Date.now();
     cartMotor.falhouEm = null;
     cartMotor.temDados = true;
@@ -3318,8 +3503,26 @@ function cartRenderizarTroca(soLista) {
 
 /** Uma linha de peso: nome, controle e percentagem. */
 function cartCustomLinha(grupo, chave, nome, valor, icone) {
+  // No celular o controle é − e + (de 5 em 5): arrastar um slider fino com o
+  // polegar errava o número. O slider continua sendo o valor (é dele que o
+  // "Aplicar" lê); os botões só o movem. Uma <div>, não <label>: com botões
+  // dentro, o rótulo passaria a apontar para o primeiro deles.
+  var passo = function (d, sinal) {
+    return (
+      '<button type="button" class="cart-custom-passo-bt" data-passo="' +
+      d +
+      '" onclick="cartCustomPasso(this, ' +
+      d +
+      ')" aria-label="' +
+      (d < 0 ? 'Menos ' : 'Mais ') +
+      cartEsc(nome) +
+      '">' +
+      sinal +
+      '</button>'
+    );
+  };
   return (
-    '<label class="cart-custom-linha">' +
+    '<div class="cart-custom-linha">' +
     '<span class="cart-custom-linha-nome">' +
     (icone ? '<i class="ph ' + icone + '"></i>' : '') +
     cartEsc(nome) +
@@ -3333,11 +3536,23 @@ function cartCustomLinha(grupo, chave, nome, valor, icone) {
     '" oninput="cartCustomMudou(this)" aria-label="' +
     cartEsc(nome) +
     '">' +
+    passo(-5, '−') +
     '<output class="cart-custom-linha-pct">' +
     Math.round(valor) +
     '%</output>' +
-    '</label>'
+    passo(5, '+') +
+    '</div>'
   );
+}
+
+/** Botões − e + de uma linha de peso: movem o slider e refazem os totais. */
+function cartCustomPasso(btn, delta) {
+  var linha = btn && typeof btn.closest === 'function' ? btn.closest('.cart-custom-linha') : null;
+  var input = linha && linha.querySelector('.cart-custom-range');
+  if (!input) return;
+  var v = Math.max(0, Math.min(100, Math.round((Number(input.value) || 0) + delta)));
+  input.value = String(v);
+  cartCustomMudou(input);
 }
 
 /** Lista de ativos de uma classe, com marcação. */
