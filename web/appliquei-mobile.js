@@ -240,6 +240,10 @@ function mobRenderDRE(d) {
   const alvo = document.getElementById('mobDRE');
   if (!alvo || !d || !Array.isArray(d.meses) || !d.meses.length) return;
   _mobDreUltimo = d;
+  // Dez/2026: "Próximos meses" é a página de appliquei-inicio-paginas.js
+  // (vai faltar dinheiro?, a sobra de cada mês, quando dá?, os sonhos), com
+  // os mesmos números desta DRE.
+  if (typeof pgProxRender === 'function') return pgProxRender(d);
   if (typeof projPreparar !== 'function') return;
   // Projeção do caixa (appliquei-projecao-caixa.js): a resposta em palavras
   // ("vai faltar dinheiro?") e a linha com os valores, os alertas com o
@@ -440,6 +444,9 @@ document.addEventListener('DOMContentLoaded', _mobLigarExtrato);
 function mobRenderExtratoResumo(t) {
   const alvo = document.getElementById('mobExtResumo');
   if (!alvo || !t) return;
+  // Dez/2026: Entra / Sai / Guarda viram filtros, com o "Para arrumar" e o
+  // previsto numa linha (appliquei-inicio-paginas.js).
+  if (typeof pgLancRender === 'function') return pgLancRender(t);
   const fmt = _mobDreFmt;
   const gastou = (t.despesas || 0) + (t.cartao || 0);
   const guardou = (t.investido || 0) + (t.sonhos || 0);
@@ -1253,7 +1260,10 @@ function mobRenderInicio(d) {
         _mobEsc(_mobDreFmt(d.saldoConta)) +
         '</b></span><span class="mi-link">Por banco <i class="ph ph-caret-right"></i></span></button>';
   const prox = document.getElementById('mobProximos');
-  if (prox)
+  // Dez/2026: "Para onde foi" é a página de appliquei-inicio-paginas.js (de
+  // cada R$ 100, o dia a dia contra o normal, os limites, o que se repete).
+  if (prox && typeof pgFoiHtml === 'function') prox.innerHTML = pgFoiHtml(d);
+  else if (prox)
     prox.innerHTML =
       '<section class="mi-card mi-hero mi-gastos">' +
       _mobDestinoNoCartao(d) +

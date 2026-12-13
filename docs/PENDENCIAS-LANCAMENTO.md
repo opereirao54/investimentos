@@ -83,6 +83,19 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   dinheiro"; um aviso por vez na linha ("Mais N avisos" abre os outros);
   "Posso gastar?" compara com a sobra prevista do mês em visão; o lançamento
   escrito sem conta citada sai da conta principal, a mesma regra do bot.
+- As três páginas do Início no celular (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: "contas fixas" = conta fixa, parcela e
+  série (a regra de `lancamentoComprometido`); o "seu normal" é a média dos
+  6 meses anteriores que tiveram gasto; o limite sugerido é o fixo do mês
+  da categoria + o normal do dia a dia, arredondado para cima de 10 em 10, e
+  vale para todo mês (não só o atual). Em Próximos meses, o dia a dia conta
+  pelo normal com chave para desligar; a sobra é a de cada mês, sem somar a
+  do mês anterior; "Passado" e "4 anos" saem no celular (ficam no
+  computador); mês sem nada lançado no fim da janela sai da conta, com
+  aviso. Em Lançamentos, os dias depois de hoje somem da lista (estão na
+  linha do mês) e voltam durante a busca; fatura com mais de 5 compras
+  mostra 4 e "Mais N compras"; "Não uso mais" numa assinatura só a tira do
+  aviso (o app não cancela).
 - Vercel: fica no Hobby, um ambiente só, por enquanto (26/10/2026). Revisitar
   quando a receita justificar: os termos do Hobby são para uso não comercial,
   e o Pro tira o teto de 12 funções e dá o Spend Management.
@@ -111,6 +124,23 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — As três páginas do
+  Início no celular (`web/appliquei-inicio-paginas.js`), cada uma respondendo
+  uma pergunta. **Para onde foi o dinheiro**: "de cada R$ 100 que entraram"
+  em contas fixas, dia a dia, guardou e sobrou; o dia a dia por categoria
+  contra o seu normal, com "Usar o normal como limite" (todas de uma vez,
+  mostrando como fecha o mês que vem e onde cortar); a folha de cada
+  categoria com 7 meses, o que pesou e o limite; onde mais gastou pelo nome;
+  e "Todo mês, antes de gastar" com a assinatura que não está como fixa
+  (Virar conta fixa / Não uso mais). **Próximos meses**: "Vai faltar
+  dinheiro?", a sobra de cada mês num gráfico só com o que muda numerado,
+  a conta de cada mês num toque, "Quando dá?" para uma compra (juntando ou
+  em 10x, com simulação no gráfico e "Criar como sonho") e os sonhos nesse
+  ritmo. **Lançamentos**: Entra / Sai / Guarda como filtros, "Para arrumar"
+  (sem categoria com sugestão, possível repetido) e "Buscar ou lançar" na
+  barra de baixo ("mercado" busca; "mercado 52,90" mostra o que vai lançar e
+  quanto foi nos outros meses).
 
 - 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Início do celular
   numa linha do mês (`web/appliquei-inicio-linha.js`): o que já passou

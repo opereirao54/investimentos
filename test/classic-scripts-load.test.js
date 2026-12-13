@@ -67,6 +67,7 @@ const LOAD_ORDER = [
   'web/appliquei-privacidade.js',
   'web/appliquei-telegram.js',
   'web/appliquei-inicio-linha.js',
+  'web/appliquei-inicio-paginas.js',
 ];
 
 // Stub mínimo de DOM/browser APIs que o código toca em parse-time.

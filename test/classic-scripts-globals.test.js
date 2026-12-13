@@ -72,6 +72,7 @@ const CLASSIC_SCRIPTS = [
   { file: 'web/appliquei-telegram.js', indent: '' },
   { file: 'web/appliquei-parser-lancamento.js', indent: '' },
   { file: 'web/appliquei-inicio-linha.js', indent: '' },
+  { file: 'web/appliquei-inicio-paginas.js', indent: '' },
 ];
 
 for (const { file, indent } of CLASSIC_SCRIPTS) {

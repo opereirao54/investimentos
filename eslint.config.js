@@ -133,6 +133,7 @@ module.exports = [
       'web/appliquei-telegram.js',
       'web/appliquei-parser-lancamento.js',
       'web/appliquei-inicio-linha.js',
+      'web/appliquei-inicio-paginas.js',
     ],
     languageOptions: {
       ecmaVersion: 2022,

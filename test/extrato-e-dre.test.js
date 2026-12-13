@@ -187,9 +187,19 @@ test('o filtro por tipo e o por categoria se somam', () => {
   assert.match(CF, /data-ext-tipo="\$\{tipoFiltro\}"/);
   assert.match(
     CF,
-    /extratoTipoAtivo === 'todos' \|\|\s*el\.dataset\.extTipo === extratoTipoAtivo\) &&/s,
+    /extratoTipoBate\(extratoTipoAtivo, el\.dataset\.extTipo\) &&\s*\(!extratoCategoriaAtiva \|\| el\.dataset\.extCat === extratoCategoriaAtiva\)/s,
     'os dois filtros precisam valer ao mesmo tempo'
   );
+  // O tipo simples continua exato; "saida" e "guarda" (os quadrinhos do
+  // celular) juntam dois tipos cada.
+  const corpo = CF.match(/function extratoTipoBate\(ativo, tipo\) \{[\s\S]*?\n\}/)[0];
+  const bate = new Function(corpo + '\nreturn extratoTipoBate;')();
+  assert.equal(bate('todos', 'cartao'), true);
+  assert.equal(bate('despesa', 'despesa'), true);
+  assert.equal(bate('despesa', 'cartao'), false);
+  assert.equal(bate('saida', 'cartao'), true);
+  assert.equal(bate('guarda', 'sonho'), true);
+  assert.equal(bate('guarda', 'despesa'), false);
 });
 
 test('lista vazia por filtro diz coisa diferente de mês sem lançamento', () => {

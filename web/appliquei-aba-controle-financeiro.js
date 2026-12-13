@@ -7119,11 +7119,21 @@ var extratoTipoAtivo = 'todos';
 /** Totais por categoria para a aba e a conta ativas (pura, testável).
  *  itens: [{ tipo, cat, origem, valor }] (valor com sinal ou não).
  *  Devolve [[cat, total]] do maior para o menor, só com total > 0. */
+// O tipo escolhido bate com o do lançamento? Além dos tipos da lista, o
+// celular filtra por "saida" (despesa + cartão) e "guarda" (investimento +
+// sonho) — os quadrinhos Entra / Sai / Guarda de Lançamentos.
+function extratoTipoBate(ativo, tipo) {
+  if (!ativo || ativo === 'todos') return true;
+  if (ativo === 'saida') return tipo === 'despesa' || tipo === 'cartao';
+  if (ativo === 'guarda') return tipo === 'investimento' || tipo === 'sonho';
+  return tipo === ativo;
+}
+
 function extratoTotaisCategoria(itens, tipo, origem) {
   const tot = new Map();
   (itens || []).forEach((it) => {
     if (!it || !it.cat) return;
-    if (tipo && tipo !== 'todos' && it.tipo !== tipo) return;
+    if (!extratoTipoBate(tipo, it.tipo)) return;
     if (origem && it.origem !== origem) return;
     tot.set(it.cat, (tot.get(it.cat) || 0) + Math.abs(Number(it.valor) || 0));
   });
@@ -7550,9 +7560,7 @@ function aplicarFiltrosExtrato() {
   lista.querySelectorAll('.extrato-item').forEach((el) => {
     if (el.classList.contains('ext-fatura-linha')) return;
     const bate =
-      (!extratoTipoAtivo ||
-        extratoTipoAtivo === 'todos' ||
-        el.dataset.extTipo === extratoTipoAtivo) &&
+      extratoTipoBate(extratoTipoAtivo, el.dataset.extTipo) &&
       (!extratoCategoriaAtiva || el.dataset.extCat === extratoCategoriaAtiva) &&
       (!extratoOrigemAtiva || el.dataset.extOrigem === extratoOrigemAtiva) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca));
@@ -7784,9 +7792,7 @@ function _extItensComRascunho(r, ignorar) {
   if (!lista) return [];
   return Array.from(lista.querySelectorAll('.extrato-item:not(.ext-fatura-linha)')).filter(
     (el) =>
-      (!extratoTipoAtivo ||
-        extratoTipoAtivo === 'todos' ||
-        el.dataset.extTipo === extratoTipoAtivo) &&
+      extratoTipoBate(extratoTipoAtivo, el.dataset.extTipo) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca)) &&
       (ignorar === 'origem' || !r.origem || el.dataset.extOrigem === r.origem) &&
       (ignorar === 'categoria' || !r.categoria || el.dataset.extCat === r.categoria)

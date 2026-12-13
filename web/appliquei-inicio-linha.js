@@ -1395,23 +1395,34 @@ function linEscrever(ev) {
   var dica = document.getElementById('linEscreverDica');
   var texto = campo ? campo.value.trim() : '';
   if (!texto) return;
+  var r = linEscreverTexto(texto);
+  if (r && r.erro) {
+    if (dica) {
+      dica.textContent =
+        LIN_DICAS[r.erro] || 'Não entendi. Escreva o que foi e o valor: “ifood 45”.';
+      dica.hidden = false;
+    }
+    return;
+  }
+  if (dica) dica.hidden = true;
+}
+
+/**
+ * Lê o texto e abre a confirmação. Com `o.direto` (o "Lançar" da busca de
+ * Lançamentos, que já mostrou o que entendeu), lança sem a folha quando não
+ * há conta nem cartão a escolher — e o aviso traz o "Desfazer".
+ * Devolve true se lançou, {erro} se não entendeu, false se abriu a folha.
+ */
+function linEscreverTexto(texto, o) {
   var P = typeof window !== 'undefined' ? window.AppliqueiParserLancamento : null;
-  if (!P) return;
+  if (!P || !texto) return { erro: 'vazio' };
   var r = P.interpretar(texto, {
     hoje: new Date(),
     contas: typeof contas !== 'undefined' ? contas : [],
     cartoes: linCartoesAtivos(),
     categorias: _linCategoriasDoUsuario(),
   });
-  if (!r.ok && r.motivo !== 'cartao_ambiguo') {
-    if (dica) {
-      dica.textContent =
-        LIN_DICAS[r.motivo] || 'Não entendi. Escreva o que foi e o valor: “ifood 45”.';
-      dica.hidden = false;
-    }
-    return;
-  }
-  if (dica) dica.hidden = true;
+  if (!r.ok && r.motivo !== 'cartao_ambiguo') return { erro: r.motivo };
   var lanc = r.lanc;
   // Sem conta citada: a principal, a mesma regra do bot.
   if (
@@ -1423,7 +1434,27 @@ function linEscrever(ev) {
     if (principal) lanc.contaId = principal.id;
   }
   _lin.escrito = { texto: texto, lanc: lanc, opcoes: r.opcoes || null };
+  if (o && o.direto && r.ok && !_linPrecisaEscolher(lanc) && _linMontarDados().dados) {
+    linEscreverLancar();
+    return true;
+  }
   linEscreverFolha();
+  return false;
+}
+
+/** Falta escolher o cartão ou a conta (a folha pergunta). */
+function _linPrecisaEscolher(l) {
+  if (l.categoria === 'cartao_credito')
+    return !linCartoesAtivos().some(function (x) {
+      return x.id === l.cartaoId;
+    });
+  var caixa = typeof telegramContasDeCaixa === 'function' ? telegramContasDeCaixa() : [];
+  return (
+    caixa.length > 0 &&
+    !caixa.some(function (x) {
+      return x.id === l.contaId;
+    })
+  );
 }
 
 function _linMontarDados() {
@@ -1675,6 +1706,9 @@ function linEscreverLancar() {
   if (typeof mobFolhaFechar === 'function') mobFolhaFechar();
   var campo = document.getElementById('linEscreverTxt');
   if (campo) campo.value = '';
+  // Veio do "Buscar ou lançar" de Lançamentos: a caixa de lá também esvazia.
+  if (typeof _pg !== 'undefined' && _pg.busca && typeof pgBuscaLimpar === 'function')
+    pgBuscaLimpar();
   _linDepoisDeMexer();
   if (typeof atualizarDatalistDescricoes === 'function') atualizarDatalistDescricoes();
   var msg = 'Lançado: ' + linEsc(m.dados.descricao) + ' · ' + linEsc(linMoeda(m.dados.valor));
