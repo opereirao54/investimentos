@@ -34,6 +34,9 @@ function mobIrPara(idAba) {
     (b.getAttribute('onclick') || '').includes("'" + idAba + "'")
   );
   if (btn) btn.click();
+  // O Início abre sempre na linha do mês: Lançamentos, Próximos meses e as
+  // outras páginas dele são lugares de passagem, com "‹ Início" para voltar.
+  if (idAba === 'controle' && mobEhCelular()) mobSegControle('resumo');
   // mudarAba já sincroniza no fim; repetir aqui garante a barra certa mesmo
   // se o render da aba lançar no meio do caminho.
   mobSincronizarAba(idAba);
@@ -159,10 +162,32 @@ document.addEventListener('visibilitychange', function () {
 // Controle no celular: Resumo | Extrato | Projeção
 // ------------------------------------------------------------
 // A seção empilhava indicadores, alertas, vencimentos, saúde, composição,
-// extrato e DRE — umas quatro telas de rolagem. No celular ela vira três
-// abas que trocam o conteúdo no mesmo espaço. Quem diz a que aba cada bloco
+// extrato e DRE — umas quatro telas de rolagem. No celular ela vira páginas
+// que trocam o conteúdo no mesmo espaço. Quem diz a que página cada bloco
 // pertence é o próprio HTML (data-mob-aba); aqui só se troca o estado.
-var MOB_SEG_CONTROLE = ['resumo', 'extrato', 'projecao'];
+//
+// Desde dez/2026 não há mais abas: 'resumo' é a linha do mês
+// (appliquei-inicio-linha.js) e as outras se abrem a partir dela, com
+// "‹ Início" no alto para voltar.
+var MOB_SEG_CONTROLE = ['resumo', 'extrato', 'projecao', 'gastos', 'fecha'];
+
+function _mobTituloPagina(aba) {
+  const mes =
+    typeof visaoMes !== 'undefined' && typeof visaoAno !== 'undefined'
+      ? new Date(visaoAno, visaoMes, 1).toLocaleDateString('pt-BR', { month: 'long' })
+      : '';
+  const h = new Date();
+  const passado =
+    typeof visaoMes !== 'undefined' &&
+    (visaoAno < h.getFullYear() || (visaoAno === h.getFullYear() && visaoMes < h.getMonth()));
+  return {
+    extrato: 'Lançamentos de ' + mes,
+    // "Passado" troca para "Últimos 12 meses" (mudarMesesDRE).
+    projecao: (document.getElementById('tituloProjecao') || {}).textContent || 'Próximos meses',
+    gastos: 'Para onde foi o dinheiro de ' + mes,
+    fecha: passado ? 'Como ' + mes + ' fechou' : 'Como ' + mes + ' deve fechar',
+  }[aba];
+}
 
 function mobSegControle(aba) {
   if (MOB_SEG_CONTROLE.indexOf(aba) === -1) return;
@@ -175,6 +200,8 @@ function mobSegControle(aba) {
   document.querySelectorAll('#mobSegControle [data-mob-seg]').forEach((b) => {
     b.setAttribute('aria-selected', b.dataset.mobSeg === aba ? 'true' : 'false');
   });
+  const tit = document.getElementById('mobVoltarTit');
+  if (tit) tit.textContent = _mobTituloPagina(aba) || '';
   const rol = document.querySelector('.main-content');
   const seg = document.getElementById('mobSegControle');
   // Volta ao começo da aba, mas sem esconder a própria barra de abas.
@@ -473,6 +500,11 @@ function _mobTocarAbaAtiva(e) {
   if (tab.dataset.aba === MOB_ABA_MAIS && ativa && ativa.id !== MOB_ABA_MAIS) return;
   e.stopImmediatePropagation();
   e.preventDefault();
+  const sec = document.getElementById('controle');
+  if (tab.dataset.aba === 'controle' && sec && sec.dataset.mobAbaAtiva !== 'resumo') {
+    mobSegControle('resumo');
+    return;
+  }
   const rol = document.querySelector('.main-content');
   if (rol) rol.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -872,8 +904,8 @@ function mobIrVencimentos() {
  */
 function mobRevelar(el) {
   if (!el || !mobEhCelular()) return;
-  // No celular os vencimentos moram em "Próximos dias".
-  if (el.id === 'painelVencimentos') el = document.getElementById('mobProximos') || el;
+  // No celular os vencimentos moram na linha do mês.
+  if (el.id === 'painelVencimentos') el = document.getElementById('mobComposicao') || el;
   const bloco = el.closest('#controle [data-mob-aba]');
   if (bloco) {
     const sec = document.getElementById('controle');
@@ -881,59 +913,6 @@ function mobRevelar(el) {
       mobSegControle(bloco.dataset.mobAba);
   }
   if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
-}
-
-/** Movimentações recentes do mês em visão: as últimas já realizadas. */
-function _mobMovimentos(mes, ano) {
-  if (typeof transacoes === 'undefined' || !Array.isArray(transacoes)) return [];
-  const agora = Date.now();
-  return transacoes
-    .filter((t) => t && t.mes === mes && t.ano === ano && !t.transferenciaId)
-    .filter((t) => t.pago !== false && (!t.data || new Date(t.data).getTime() <= agora))
-    .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))
-    .slice(0, 5);
-}
-
-function _mobLinhaMovimento(t) {
-  const entrada = t.categoria === 'receita' || t.categoria === 'resgate_investimento';
-  const cat =
-    t.categoriaDespesa && typeof rotuloCategoriaDespesa === 'function'
-      ? rotuloCategoriaDespesa(t.categoriaDespesa)
-      : entrada
-        ? 'Receita'
-        : t.categoria === 'cartao_credito'
-          ? 'Cartão'
-          : /invest|aporte/.test(t.categoria || '')
-            ? 'Investimento'
-            : 'Despesa';
-  const catTxt = cat ? cat.charAt(0).toUpperCase() + cat.slice(1) : '';
-  const dia = t.data
-    ? new Date(t.data).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-    : '';
-  // Tocar na movimentação abre a edição dela (antes: Extrato → linha → lápis).
-  return (
-    '<li class="mi-mov" role="button" tabindex="0" onclick="prepararEdicao(\'' +
-    _mobEsc(String(t.id)) +
-    '\')"><span class="mi-mov-ic' +
-    (entrada ? ' in' : '') +
-    '"><i class="ph ' +
-    (entrada
-      ? 'ph-arrow-down-left'
-      : t.categoria === 'cartao_credito'
-        ? 'ph-credit-card'
-        : 'ph-arrow-up-right') +
-    '"></i></span><span class="mi-mov-txt"><b>' +
-    _mobEsc(t.descricao || 'Lançamento') +
-    '</b><small>' +
-    _mobEsc(catTxt) +
-    (dia ? ' · ' + _mobEsc(dia) : '') +
-    '</small></span><span class="mi-mov-val valor-mascarado' +
-    (entrada ? ' in' : '') +
-    '">' +
-    (entrada ? '+ ' : '− ') +
-    _mobEsc(_mobDreFmt(Math.abs(Number(t.valor) || 0))) +
-    '</span></li>'
-  );
 }
 
 /** Cartão "Próximos meses": o resultado acumulado daqui em diante. */
@@ -1250,30 +1229,20 @@ function mobRenderInicio(d) {
   //
   // Desde a reorganização de nov/2026 o número grande é a sobra DO MÊS, a
   // mesma do web: a acumulada só cresce e escondia um mês ruim atrás de meses
-  // bons. Ela continua no cartão, na linha de baixo (_mobLinhaCarregado).
+  // bons. Ela continua em "Para onde foi", na linha de baixo
+  // (_mobLinhaCarregado).
   const livre = (Number(d.saldoLivre) || 0) - (Number(d.carregado) || 0);
-  const nomeMes = new Date(d.ano, d.mes, 1).toLocaleDateString('pt-BR', { month: 'long' });
-  const rotulo = 'Sobra de ' + nomeMes;
-  const aPagarMes = typeof saidasAPagarDoMes === 'function' ? saidasAPagarDoMes(d.mes, d.ano) : 0;
-  const origem =
-    livre < 0
-      ? 'Saiu mais do que entrou.'
-      : Math.abs(livre) < 0.005
-        ? 'Tudo o que entrou já tem destino.'
-        : aPagarMes > 0.005
-          ? 'Já contando ' + _mobDreFmt(aPagarMes) + ' de contas que ainda vão vencer.'
-          : 'O que entrou menos o que sai' + (noMes ? ' neste mês.' : ' no mês.');
 
-  const scoreEl = document.getElementById('termChipScore');
-  const rotEl = document.getElementById('termChipRotulo');
-  const score = scoreEl ? (scoreEl.textContent || '').trim() : '';
-  const rot = rotEl ? (rotEl.textContent || '').trim() : '';
-  const termo =
-    '<button type="button" class="mi-termo" onclick="abrirRelatorioDoMesVisao()">' +
-    '<span class="mi-termo-chip"><i class="ph ph-thermometer"></i> ' +
-    _mobEsc(score && score !== '—' ? score + ' · ' + rot : rot || '—') +
-    '</span><span class="mi-termo-txt">Relatório do mês</span><i class="ph ph-caret-right"></i></button>';
+  // Dez/2026: o Início é a linha do mês (appliquei-inicio-linha.js) — o
+  // cartão da sobra com o "Posso gastar?" no topo, e embaixo os dias, do
+  // que já passou ao fim do mês, com as contas, as faturas e os avisos.
+  const comp = document.getElementById('mobComposicao');
+  if (typeof linRenderInicio === 'function' && comp)
+    linRenderInicio(Object.assign({}, d, { sobra: livre }), topo, comp);
 
+  // "Para onde foi o dinheiro" (página do Início): de onde veio e para onde
+  // foi a sobra, o plano, as categorias e as assinaturas — o que antes
+  // dividia o Resumo com os vencimentos.
   const conta =
     d.saldoConta == null
       ? ''
@@ -1283,45 +1252,15 @@ function mobRenderInicio(d) {
         '">' +
         _mobEsc(_mobDreFmt(d.saldoConta)) +
         '</b></span><span class="mi-link">Por banco <i class="ph ph-caret-right"></i></span></button>';
-
-  // Os botões rápidos (Despesa, Receita, Pagar, Aporte, Transferir) saíram:
-  // o + da barra de baixo já lança tudo, e Pagar mora em cada conta de
-  // "Precisa de você", onde ele faz sentido (reorganização de nov/2026).
-
-  topo.innerHTML =
-    '<section class="mi-card mi-hero">' +
-    termo +
-    '<div class="mi-hero-corpo"><div class="mi-hero-num">' +
-    '<span class="mi-rot">' +
-    rotulo +
-    '</span><span class="mi-livre valor-mascarado' +
-    (livre < 0 ? ' neg' : '') +
-    (_mobDreFmt(livre).length > 10 ? ' longo' : '') +
-    '">' +
-    _mobEsc(_mobDreFmt(livre)) +
-    '</span><span class="mi-dia">' +
-    origem +
-    '</span></div>' +
-    '</div>' +
-    _mobDestinoNoCartao(d) +
-    _mobLinhaCarregado(d) +
-    conta +
-    _mobPlanoNoCartao(d) +
-    '</section>';
-
-  // A ordem é a das perguntas de quem abre o app (nov/2026):
-  //   1. Estou bem?            — o cartão do topo (sobra + situação do plano)
-  //   2. Precisa de você       — contas a vencer e "O que notamos"
-  //   3. Onde estou estourando — Por categoria, quem passou primeiro
-  //   4. Como planejei a renda — Seu plano do mês
-  //   4b. O que se repete      — Assinaturas e contas fixas
-  //   5. O que lancei          — Movimentações (mobInicioFim)
-  const comp = document.getElementById('mobComposicao');
-  if (comp) comp.innerHTML = _mobProximos(d.vencimentos, d.hojeStr, '');
-  _mobPreencherPrecisaNotamos();
   const prox = document.getElementById('mobProximos');
   if (prox)
     prox.innerHTML =
+      '<section class="mi-card mi-hero mi-gastos">' +
+      _mobDestinoNoCartao(d) +
+      _mobLinhaCarregado(d) +
+      conta +
+      _mobPlanoNoCartao(d) +
+      '</section>' +
       _mobCategorias(d) +
       (typeof planoDoMes === 'function' && typeof htmlPlanoDoMes === 'function'
         ? '<div class="mi-card mi-plano">' +
@@ -1330,14 +1269,9 @@ function mobRenderInicio(d) {
         : '') +
       _mobAssinaturas(d);
 
-  const movs = _mobMovimentos(d.mes, d.ano);
-  fim.innerHTML =
-    '<section class="mi-movs"><div class="mi-tit-linha"><h2 class="mi-h2">Movimentações</h2>' +
-    '<button type="button" class="mi-link" onclick="mobSegControle(\'extrato\')">Extrato completo <i class="ph ph-caret-right"></i></button></div>' +
-    (movs.length
-      ? '<ul class="mi-mov-lista">' + movs.map(_mobLinhaMovimento).join('') + '</ul>'
-      : '<p class="mi-vazio">Nenhum lançamento realizado neste mês ainda.</p>') +
-    '</section>';
+  // As movimentações recentes moram em "Já passou" (a linha) e em
+  // Lançamentos: aqui não se repetem.
+  fim.innerHTML = '';
 }
 
 // ------------------------------------------------------------
@@ -1385,6 +1319,8 @@ function _mobPreencherPrecisaNotamos() {
 /** Chamada no fim de insightsUiRenderizar: refaz a fileira de histórias. */
 function mobRenderStories() {
   _mobPreencherPrecisaNotamos();
+  // Os avisos são placas na linha do mês: dispensar um repinta a linha.
+  if (typeof linPintar === 'function') linPintar();
   const host = document.getElementById('painelInsights');
   if (!host) return;
   const lista = _mobInsights();

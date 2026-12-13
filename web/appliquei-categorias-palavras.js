@@ -1,5 +1,5 @@
 // Palavra → categoria de despesa. Uma tabela só para dois usuários:
-//   - o bot do Telegram (api/_lib/telegram-parser.js, via require);
+//   - o leitor de frases do bot e da barra do Início (appliquei-parser-lancamento.js);
 //   - a importação de fatura (web/appliquei-importar-fatura.js, no navegador).
 // Mexeu aqui, mudou nos dois. Sem DOM e sem estado: roda em `node --test`.
 //

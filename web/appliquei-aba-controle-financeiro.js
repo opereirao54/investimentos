@@ -60,6 +60,11 @@ function mudarMesesDRE(e, meses, offset = 0) {
   // "12 passados" deixava o título "Próximos meses" sobre meses que já foram.
   const tit = document.getElementById('tituloProjecao');
   if (tit) tit.textContent = offset < 0 ? 'Últimos ' + meses + ' meses' : 'Próximos meses';
+  // No celular o título está no alto da página (o h2 some ali).
+  const voltar = document.getElementById('mobVoltarTit');
+  const ctl = document.getElementById('controle');
+  if (tit && voltar && ctl && ctl.dataset.mobAbaAtiva === 'projecao')
+    voltar.textContent = tit.textContent;
   atualizarTelaControle();
 }
 

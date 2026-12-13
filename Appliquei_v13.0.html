@@ -13425,6 +13425,293 @@
             body.mob-story-aberta .mob-tabbar { visibility: hidden; }
         }
 
+        /* ============================================================ */
+        /* LINHA DO MÊS — o Início no celular (appliquei-inicio-linha.js) */
+        /* O mês de cima para baixo, com o "Você está aqui" no dia de    */
+        /* hoje. Extrato, Projeção, Para onde foi e Como o mês deve      */
+        /* fechar viram páginas com "‹ Início". No computador, nada.     */
+        /* ============================================================ */
+        .ln-escrever, .mob-pagina-voltar { display: none; }
+        @media (max-width: 768px) {
+            /* As abas saem: as páginas se abrem a partir da linha. */
+            #controle > #mobSegControle { display: none !important; }
+            #controle:not([data-mob-aba-ativa="gastos"]) [data-mob-aba="gastos"],
+            #controle:not([data-mob-aba-ativa="fecha"]) [data-mob-aba="fecha"] { display: none !important; }
+            /* Os avisos viram placas na linha, com o botão que resolve. */
+            #controle > #painelInsights { display: none !important; }
+            #controle > #mobVoltar { order: 2; }
+            #controle > #mobFecha { order: 9; }
+            #controle:not([data-mob-aba-ativa="resumo"]) > .mob-pagina-voltar { display: block; margin: -4px 0 12px; }
+            .mob-pagina-voltar .mi-link { margin-left: -6px; font-size: 15px; }
+            .mob-pagina-tit { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.15; color: var(--cor-texto-principal); }
+            #controle:not([data-mob-aba-ativa="resumo"]) .page-header-left > h1 { display: none !important; }
+            /* O título da Projeção já está no alto da página. */
+            #controle .ctl-proj-tit { display: none !important; }
+
+            /* ---- Cartão do topo: a sobra e o "Posso gastar?" ---- */
+            .ln-hero { border-top: 4px solid var(--cor-primaria); padding: 14px 18px 4px; margin-bottom: 14px; }
+            .ln-hero-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+            .ln-hero-topo .mi-rot { margin: 0; }
+            .ln-saude {
+                min-height: 32px; display: inline-flex; align-items: center; gap: 2px; padding: 0 10px;
+                border-radius: 99px; font: 700 13px 'Figtree', sans-serif; white-space: nowrap; cursor: pointer;
+                color: var(--tinta-ambar); background: var(--cor-bg-amber); border: 1px solid var(--cor-borda-amber);
+            }
+            .ln-sobra {
+                margin: 6px 0 0; font-family: 'DM Mono', monospace; font-size: 34px; font-weight: 500;
+                letter-spacing: -1.2px; line-height: 1.1; color: var(--tinta-verde); overflow-wrap: anywhere;
+            }
+            .ln-sobra.neg { color: var(--cor-erro); }
+            .ln-origem { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--cor-texto-secundario); }
+            .ln-posso {
+                margin-top: 12px; display: flex; align-items: center; gap: 6px; min-height: 54px; padding: 0 5px 0 14px;
+                border: 1.5px solid var(--cor-borda2); border-radius: 14px; background: var(--cor-fundo);
+            }
+            .ln-posso:focus-within { border-color: var(--cor-primaria); background: var(--cor-branco); }
+            .ln-posso label { font-size: 15px; font-weight: 700; color: var(--cor-texto-principal); white-space: nowrap; }
+            .ln-posso-rs { font-family: 'DM Mono', monospace; font-size: 15px; color: var(--cor-texto-mutado); margin-left: 4px; }
+            .ln-posso input {
+                flex: 1; min-width: 0; height: 44px; border: 0 !important; outline: none; padding: 0 !important;
+                background: none !important; box-shadow: none !important;
+                font: 500 17px 'DM Mono', monospace !important; color: var(--cor-texto-principal);
+            }
+            .ln-bt {
+                min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center;
+                border-radius: 12px; font: 700 14px 'Figtree', sans-serif; white-space: nowrap; cursor: pointer;
+                background: var(--cor-branco); border: 1.5px solid var(--tinta-verde); color: var(--tinta-verde);
+            }
+            .ln-bt.f { background: var(--cor-primaria-hover); border-color: transparent; color: #fff; }
+            body.dark .ln-bt.f { color: #052e1a; }
+            .ln-bt.n { border-color: var(--cor-borda2); color: var(--cor-texto-secundario); }
+            .ln-posso-res:empty { display: none; }
+            .ln-posso-res { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cor-borda); }
+            .ln-posso-tit { margin: 0; font-size: 19px; font-weight: 800; }
+            .ln-posso-tit.ok { color: var(--tinta-verde); }
+            .ln-posso-tit.neg { color: var(--cor-erro); }
+            .ln-posso-txt { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--cor-texto-secundario); }
+            .ln-posso-txt b, .ln-efeito b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); }
+            .ln-posso-txt b.neg, .ln-efeito b.neg { color: var(--cor-erro); }
+            .ln-posso-dica { margin: 0; font-size: 14px; color: var(--cor-texto-mutado); }
+            .ln-opcoes { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+            .ln-opcao {
+                display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 10px 10px 14px;
+                border: 1px solid var(--cor-borda); border-radius: 14px; background: var(--cor-branco);
+                text-align: left; font-family: inherit; color: var(--cor-texto-principal); cursor: pointer;
+            }
+            .ln-opcao-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+            .ln-opcao-txt b { font-size: 15px; }
+            .ln-opcao-txt small { font-size: 13px; line-height: 1.35; color: var(--cor-texto-mutado); }
+            .ln-posso-fim { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+            .mi-link.ln-neutro { color: var(--cor-texto-secundario); }
+            .ln-hero-links { display: flex; justify-content: space-between; margin-top: 2px; }
+
+            /* ---- A linha ---- */
+            .ln { margin: 0 -4px 8px -10px; }
+            .ln-lista { list-style: none; margin: 0; padding: 0; }
+            .ln-es, .ln-aqui, .ln-trecho, .ln-placa, .ln-placa-mais, .ln-vazio, .ln-fim, .ln-passou {
+                display: grid; grid-template-columns: 38px 28px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+            }
+            .ln-es { min-height: 62px; }
+            .ln-dt { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+            .ln-wd { font-size: 12.5px; color: var(--cor-texto-mutado); }
+            .ln-dn { margin-top: 2px; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cor-texto-principal); }
+            .ln-rl { position: relative; align-self: stretch; }
+            .ln-rl::before {
+                content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 6px; margin-left: -3px;
+                background: var(--cor-primaria);
+            }
+            .ln-atraso .ln-rl::before { background: var(--cor-borda2); }
+            .ln-rl.pontilhado::before { width: 0; margin-left: -2px; background: none; border-left: 4px dotted var(--cor-borda2); }
+            .ln-rl.fim::before { bottom: 50%; }
+            .ln-st {
+                position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+                border-radius: 50%; box-sizing: border-box; background: var(--cor-branco); border: 4px solid var(--cor-primaria);
+            }
+            .ln-st.tr {
+                width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 3px solid var(--cor-texto-principal);
+                background: radial-gradient(circle, var(--cor-primaria) 0 4.5px, var(--cor-branco) 5px);
+            }
+            .ln-st.cart, .ln-st.fecha { width: 26px; height: 18px; margin: -9px 0 0 -13px; border-radius: 4px; border: 3px solid var(--cor-cartao); }
+            .ln-st.fecha { border-style: dashed; }
+            .ln-st.fim { width: 24px; height: 14px; margin: -7px 0 0 -12px; border-radius: 4px; border: 0; background: var(--cor-texto-principal); }
+            .ln-atraso .ln-st { border-color: var(--cor-erro); }
+            .ln-txt { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+            .ln-abrir {
+                display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 56px; padding: 4px 0;
+                background: none; border: 0; text-align: left; font-family: inherit; color: var(--cor-texto-principal); cursor: pointer;
+            }
+            .ln-nm { display: block; font-size: 15px; font-weight: 600; color: var(--cor-texto-principal); overflow-wrap: anywhere; }
+            .ln-sb { display: block; font-size: 13.5px; color: var(--cor-texto-mutado); }
+            .ln-sb.in { color: var(--tinta-verde); font-weight: 600; }
+            .ln-sb.alerta { color: var(--cor-erro); font-weight: 600; }
+            .ln-sb b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--tinta-verde); }
+            .ln-sb b.neg { color: var(--cor-erro); }
+            .ln-pagar {
+                min-height: 44px; padding: 0 14px; border-radius: 12px; cursor: pointer;
+                border: 1.5px solid var(--tinta-verde); background: var(--cor-branco); color: var(--tinta-verde);
+                font: 700 14px 'Figtree', sans-serif;
+            }
+            .ln-seta { font-size: 18px; color: var(--cor-texto-mutado); }
+            .ln-lk {
+                display: inline-flex; align-items: center; gap: 2px; min-height: 32px; margin-top: -8px; padding: 0;
+                background: none; border: 0; font: 700 13.5px 'Figtree', sans-serif; color: var(--tinta-verde); cursor: pointer;
+            }
+            .ln-passou { width: 100%; min-height: 48px; padding: 0; background: none; border: 0; font-family: inherit; text-align: left; cursor: pointer; }
+            .ln-passou-txt { font-size: 14px; color: var(--cor-texto-mutado); }
+            .ln-passou .ln-lk { margin: 0 8px 0 0; }
+            .ln-aqui { min-height: 72px; background: var(--cor-bg-erro); border-radius: 14px; }
+            .ln-aqui .ln-wd, .ln-aqui .ln-dn { color: var(--cor-erro); }
+            .ln-aqui .ln-rl::before { top: 50%; }
+            .ln-pino {
+                position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+                border-radius: 50%; background: var(--cor-erro); box-shadow: 0 0 0 4px var(--cor-bg-erro);
+            }
+            .ln-pino::after {
+                content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+                border-radius: 50%; background: #fff;
+            }
+            .ln-aqui-nm { font-size: 16px; font-weight: 800; color: var(--cor-erro); }
+            .ln-aqui-sb { font-size: 14px; color: var(--cor-texto-secundario); }
+            .ln-aqui-sb b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); }
+            .ln-aqui-sb b.neg { color: var(--cor-erro); }
+            .ln-aqui-aviso { font-size: 13px; font-weight: 600; color: var(--tinta-ambar); }
+            .ln-aqui > .ln-bt, .ln-aqui > .ln-seta { margin-right: 10px; }
+            .ln-trecho { min-height: 52px; padding-top: 10px; }
+            .ln-trecho .ln-txt { display: block; }
+            .ln-tr-t { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cor-texto-secundario); }
+            .ln-tr-q { font-size: 13px; color: var(--cor-texto-mutado); }
+            .ln-tr-s { display: block; margin-top: 1px; font-size: 14px; font-weight: 600; color: var(--cor-texto-principal); }
+            .ln-tr-s span { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .ln-placa { align-items: start; padding: 8px 0 10px; }
+            .ln-placa > .ln-rl { min-height: 44px; }
+            .ln-placa > .ln-txt { grid-column: 3 / -1; padding-right: 4px; }
+            .ln-losango {
+                position: absolute; left: 50%; top: 18px; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+                transform: rotate(45deg); background: var(--cor-cartao); outline: 3px solid var(--cor-fundo);
+            }
+            .ln-placa .ln-nm { color: var(--tinta-ambar); }
+            .ln-placa-bts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+            .ln-placa-mais { min-height: 44px; }
+            .ln-vazio { min-height: 72px; }
+            .ln-vazio .ln-sb { line-height: 1.4; }
+            .ln-placa-mais > .ln-lk { grid-column: 3 / -1; margin: 0; min-height: 44px; }
+            .ln-fim { min-height: 72px; }
+            .ln-fim .ln-nm { font-weight: 800; }
+            .ln-fantasma .ln-st { border-style: dashed; }
+            .ln-fantasma.neg .ln-st { border-color: var(--cor-erro); }
+            .ln-fantasma .ln-txt { min-height: 56px; justify-content: center; }
+            .ln-fantasma .ln-nm { color: var(--tinta-verde); }
+            .ln-fantasma.neg .ln-nm { color: var(--cor-erro); }
+            .ln-fecha-card {
+                display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 14px 16px; margin: 0 0 16px;
+                text-align: left; font-family: inherit; color: var(--cor-texto-principal); cursor: pointer;
+            }
+            .ln-fecha-tit { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; }
+            .ln-fecha-tit i { color: var(--cor-texto-mutado); }
+            .ln-fecha-txt { font-size: 14px; line-height: 1.45; color: var(--cor-texto-secundario); }
+
+            /* ---- Escrever o gasto: a barra em cima da barra de abas ---- */
+            #controle > #linEscrever {
+                display: block; position: fixed; left: 12px; right: 12px; z-index: 9988; margin: 0;
+                bottom: calc(var(--mob-barra) + env(safe-area-inset-bottom) + 8px);
+            }
+            #controle.ativa[data-mob-aba-ativa="resumo"] { padding-bottom: 72px; }
+            body.mob-folha-aberta #linEscrever, body.mob-story-aberta #linEscrever,
+            body.painel-lancamento-aberto #linEscrever, body.fab-aberto #linEscrever { visibility: hidden; }
+            body:has(#controle.ativa[data-mob-aba-ativa="resumo"]) #toast-container {
+                bottom: calc(var(--mob-barra) + env(safe-area-inset-bottom) + 72px) !important;
+            }
+            .ln-escrever-caixa {
+                display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 4px 0 16px; margin: 0;
+                background: var(--cor-branco); border: 1px solid var(--cor-borda2); border-radius: 999px;
+                box-shadow: 0 8px 20px -8px rgba(16, 30, 19, 0.3);
+            }
+            .ln-escrever-caixa:focus-within { border-color: var(--cor-primaria); }
+            .ln-escrever-caixa input {
+                flex: 1; min-width: 0; border: 0 !important; outline: none; padding: 0 !important;
+                background: none !important; box-shadow: none !important;
+                font: 16px 'Figtree', sans-serif !important; color: var(--cor-texto-principal);
+            }
+            .ln-escrever-caixa input::placeholder { color: var(--cor-texto-mutado); }
+            .ln-escrever-caixa button {
+                width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border: 0; border-radius: 50%;
+                background: var(--cor-primaria-hover); color: #fff; font-size: 19px; cursor: pointer;
+            }
+            body.dark .ln-escrever-caixa button { color: #052e1a; }
+            .ln-escrever-dica {
+                margin: 0 4px 8px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.4;
+                background: var(--cor-bg-amber); border: 1px solid var(--cor-borda-amber); color: var(--tinta-ambar);
+                box-shadow: 0 8px 20px -10px rgba(16, 30, 19, 0.3);
+            }
+
+            /* ---- Folhas (confirmar o escrito, pagar a semana, aviso) ---- */
+            .ln-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+            .ln-chip {
+                min-height: 40px; padding: 0 12px; border-radius: 12px; cursor: pointer; font: 600 15px 'Figtree', sans-serif;
+                background: var(--cor-bg-primaria); border: 1px solid var(--cor-borda-primaria); color: var(--cor-txt-primaria);
+            }
+            .ln-chip-desc { background: var(--cor-branco); border-color: var(--cor-borda2); color: var(--cor-texto-principal); }
+            .ln-nota { margin: 0; font-size: 13px; line-height: 1.4; color: var(--cor-texto-mutado); }
+            .ln-efeito { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; background: var(--cor-fundo); color: var(--cor-texto-secundario); }
+            .ln-efeito.alerta { background: var(--cor-bg-amber); color: var(--tinta-ambar); }
+            .ln-pergunta { margin: 0; font-size: 15px; font-weight: 700; color: var(--cor-texto-principal); }
+            .ln-escolha { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -6px; }
+            .ln-folha-lista { list-style: none; margin: 0; padding: 0; }
+            .ln-folha-lista li {
+                display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 52px;
+                border-bottom: 1px solid var(--cor-borda); font-size: 15px; color: var(--cor-texto-principal);
+            }
+            .ln-folha-lista small { display: block; font-size: 12.5px; color: var(--cor-texto-mutado); }
+            .ln-folha-lista b, .ln-folha-total b { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .ln-folha-total { display: flex; justify-content: space-between; margin-top: -6px; font-size: 15px; font-weight: 700; color: var(--cor-texto-principal); }
+            .mi-link.ln-centro { align-self: center; justify-content: center; width: 100%; }
+
+            /* ---- Barras (aviso e fechamento) ---- */
+            .ln-barras { margin: 10px 0 0; }
+            .ln-barras-area { position: relative; display: flex; align-items: flex-end; gap: 6px; }
+            .ln-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+            .ln-col-v { min-height: 14px; font-family: 'DM Mono', monospace; font-size: 12px; white-space: nowrap; color: var(--cor-texto-mutado); }
+            .ln-col-b { width: 100%; max-width: 30px; border-radius: 3px 3px 0 0; background: var(--cor-borda2); }
+            .ln-col.atual .ln-col-b { background: var(--cor-primaria); }
+            .ln-col.neg .ln-col-b { background: var(--cor-erro); }
+            .ln-col.atual .ln-col-v { color: var(--cor-texto-principal); }
+            .ln-col-m { font-size: 12px; line-height: 14px; color: var(--cor-texto-mutado); }
+            .ln-col.atual .ln-col-m { font-weight: 700; color: var(--cor-texto-principal); }
+            .ln-ref { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--cor-texto-secundario); pointer-events: none; }
+            .ln-barras figcaption { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--cor-texto-secundario); }
+            .ln-ref-leg { width: 22px; border-top: 1.5px dashed var(--cor-texto-secundario); }
+
+            /* ---- Como o mês deve fechar ---- */
+            .ln-fecha-sub { margin: -6px 0 12px; font-size: 14px; color: var(--cor-texto-mutado); }
+            .ln-sec { padding: 14px 16px; margin-bottom: 12px; }
+            .ln-sec-tit { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.3; color: var(--cor-texto-principal); }
+            .ln-sec-txt { margin: 4px 0 8px; font-size: 14px; line-height: 1.45; color: var(--cor-texto-secundario); }
+            .ln-sec-txt b { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .ln-deltas { margin-top: 10px; }
+            .ln-delta {
+                display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0; cursor: pointer;
+                border: 0; border-top: 1px solid var(--cor-borda); background: none; text-align: left;
+                font: 15px 'Figtree', sans-serif; color: var(--cor-texto-principal);
+            }
+            .ln-delta span { flex: 1; min-width: 0; }
+            .ln-delta b { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .ln-delta b.neg { color: var(--cor-erro); }
+            .ln-delta b.ok { color: var(--tinta-verde); }
+            .ln-delta i { color: var(--cor-texto-mutado); }
+            .ln-sec .ln-nota { margin-top: 6px; }
+            .ln-sonho { padding: 12px 0; border-top: 1px solid var(--cor-borda); }
+            .ln-sonho-topo { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; color: var(--cor-texto-principal); }
+            .ln-sonho-topo span:last-child { font-family: 'DM Mono', monospace; font-size: 13.5px; font-weight: 400; white-space: nowrap; color: var(--cor-texto-mutado); }
+            .ln-sonho-barra { margin: 6px 0 4px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--cor-superficie); }
+            .ln-sonho-barra div { height: 100%; border-radius: 4px; background: var(--cor-info); }
+            .ln-sonho-sub { font-size: 13.5px; color: var(--cor-texto-secundario); }
+            .ln-sonho-sub b { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .ln-largo { width: 100%; margin-top: 4px; }
+            .ln-fazer { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 8px; }
+            .ln-fazer .ln-bt { width: 100%; min-height: 48px; }
+            .mi-gastos { gap: 10px; }
+        }
+
         /* Sua carteira x mercado (appliquei-desempenho.js) */
         .dsp-card, .ir-card { background: var(--cor-branco); border: 1px solid var(--cor-borda); border-radius: 18px; padding: 16px 18px; margin-bottom: 16px; }
         .dsp-cab, .ir-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -15767,13 +16054,33 @@
                 <button type="button" role="tab" data-mob-seg="projecao" aria-selected="false" onclick="mobSegControle('projecao')">Projeção</button>
             </div>
 
+            <!-- Páginas do Início no celular (dez/2026): Lançamentos, Próximos
+                 meses, Para onde foi e Como o mês deve fechar se abrem a
+                 partir da linha do mês e voltam por aqui. Na linha (resumo)
+                 e no computador esta barra não aparece. -->
+            <div class="mob-pagina-voltar" id="mobVoltar">
+                <button type="button" class="mi-link" onclick="mobSegControle('resumo')"><i class="ph ph-caret-left" aria-hidden="true"></i> Início</button>
+                <h2 id="mobVoltarTit" class="mob-pagina-tit"></h2>
+            </div>
+
             <!-- Início no celular (appliquei-mobile.js, mobRenderInicio): o
                  cartão do "livre para gastar" com os anéis e os atalhos no
                  topo; a projeção e as últimas movimentações no fim. O CSS
                  reordena os blocos do Resumo em volta deles. -->
             <div id="mobInicio" class="mob-inicio" data-mob-aba="resumo"></div>
-            <div id="mobComposicao" class="mob-inicio" data-mob-aba="resumo"></div>
-            <div id="mobProximos" class="mob-inicio" data-mob-aba="resumo"></div>
+            <div id="mobComposicao" class="mob-inicio ln-host" data-mob-aba="resumo"></div>
+            <div id="mobProximos" class="mob-inicio" data-mob-aba="gastos"></div>
+            <div id="mobFecha" class="mob-inicio" data-mob-aba="fecha"></div>
+            <!-- Escrever o gasto como no Telegram ("ifood 45 ontem"): o mesmo
+                 leitor do bot (appliquei-parser-lancamento.js), com uma folha
+                 de confirmação antes de lançar (appliquei-inicio-linha.js). -->
+            <form id="linEscrever" class="ln-escrever" data-mob-aba="resumo" onsubmit="linEscrever(event)" autocomplete="off">
+                <p id="linEscreverDica" class="ln-escrever-dica" role="status" hidden></p>
+                <label class="ln-escrever-caixa">
+                    <input id="linEscreverTxt" type="text" aria-label="Escrever um lançamento" enterkeyhint="send" autocapitalize="off" spellcheck="false" maxlength="300" placeholder="Escreva: “ifood 45 ontem”" oninput="document.getElementById('linEscreverDica').hidden = true">
+                    <button type="submit" aria-label="Entender e lançar"><i class="ph-bold ph-arrow-up" aria-hidden="true"></i></button>
+                </label>
+            </form>
             <div id="mobFolha" class="mob-folha" hidden></div>
             <div id="mobStory" class="mob-story" role="dialog" aria-modal="true" aria-label="O que notamos" hidden></div>
 
@@ -16329,7 +16636,7 @@
             <div class="ctl-linha ctl-linha-fim">
                 <section class="card-container ctl-proj" data-mob-aba="projecao" aria-label="Próximos meses">
             <div data-mob-aba="projecao" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:12px;">
-                <h2 style="font-size:15px;font-weight:600;color:var(--cor-texto-principal);margin:0;display:flex;align-items:center;gap:7px;"><i class="ph ph-calendar-check" style="color:var(--cor-info);font-size:18px;"></i> <span id="tituloProjecao">Próximos meses</span></h2>
+                <h2 class="ctl-proj-tit" style="font-size:15px;font-weight:600;color:var(--cor-texto-principal);margin:0;display:flex;align-items:center;gap:7px;"><i class="ph ph-calendar-check" style="color:var(--cor-info);font-size:18px;"></i> <span id="tituloProjecao">Próximos meses</span></h2>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button class="btn-tab-dre" onclick="mudarMesesDRE(event,12,-11)" aria-label="Últimos 12 meses"><i class="ph ph-clock-counter-clockwise"></i> <span class="dre-rot-web">12 passados</span><span class="dre-rot-cel">Passado</span></button>
                     <button class="btn-tab-dre ativo" onclick="mudarMesesDRE(event,12,0)" aria-label="Próximos 12 meses"><span class="dre-rot-web">12 meses</span><span class="dre-rot-cel">1 ano</span></button>
@@ -18323,10 +18630,11 @@
     <script src="/web/appliquei-desempenho.js?v=fase4"></script>
     <script src="/web/appliquei-ir.js?v=fase4"></script>
     <script src="/web/appliquei-insights.js?v=insights-1"></script>
-    <script src="/web/appliquei-aba-controle-financeiro.js?v=dia-util-1"></script>
+    <script src="/web/appliquei-aba-controle-financeiro.js?v=inicio-linha-1"></script>
     <script src="/web/appliquei-projecao-caixa.js?v=projecao-caixa-1"></script>
     <script src="/web/appliquei-faturas.js?v=fatura-excluir-1"></script>
     <script src="/web/appliquei-categorias-palavras.js?v=importar-fatura-6"></script>
+    <script src="/web/appliquei-parser-lancamento.js?v=inicio-linha-1"></script>
     <script src="/web/appliquei-importar-fatura.js?v=dia-util-1"></script>
     <script src="/web/appliquei-importar-fatura-ui.js?v=importar-fatura-6"></script>
     <script src="/web/appliquei-lancamento-ui.js?v=dia-util-1"></script>
@@ -18346,12 +18654,13 @@
          historicoCompras, bens e sonhos para saber quais passos já estão
          feitos — todos declarados nos arquivos acima. -->
     <script src="/web/appliquei-primeiros-passos.js?v=boas-vindas-telegram"></script>
-    <script src="/web/appliquei-mobile.js?v=menos-cliques-1"></script>
+    <script src="/web/appliquei-mobile.js?v=inicio-linha-1"></script>
     <script src="/web/appliquei-termos.js?v=termos-1"></script>
     <script src="/web/appliquei-excluir-conta.js?v=excluir-1"></script>
     <script src="/web/appliquei-privacidade.js?v=termos-1"></script>
     <!-- Lançamentos pelo Telegram. Depois de controle-financeiro (criarLancamentos)
          e contas (salvarContas). -->
     <script src="/web/appliquei-telegram.js?v=boas-vindas-telegram"></script>
+    <script src="/web/appliquei-inicio-linha.js?v=inicio-linha-1"></script>
 </body>
 </html>

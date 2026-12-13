@@ -3,7 +3,7 @@
 Lista viva do que falta para abrir a Appliquei a mais testadores e depois
 divulgar. Ao concluir um item, mova-o para "Feito" com a data e o PR.
 
-Última revisão: 07/11/2026.
+Última revisão: 13/12/2026.
 
 ## Entrada em produção (cobrança de verdade)
 
@@ -76,6 +76,13 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   ficam de fora); o número grande do Controle é a **sobra do mês** (a
   acumulada virou selo/linha). Proposta completa no canvas "Appliquei —
   Patrimônio e Controle".
+- Início do celular como linha do mês (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: só no celular (o computador não muda);
+  as abas Extrato e Projeção viram páginas "Lançamentos de <mês>" e
+  "Próximos meses", e o detalhe das categorias vira "Para onde foi o
+  dinheiro"; um aviso por vez na linha ("Mais N avisos" abre os outros);
+  "Posso gastar?" compara com a sobra prevista do mês em visão; o lançamento
+  escrito sem conta citada sai da conta principal, a mesma regra do bot.
 - Vercel: fica no Hobby, um ambiente só, por enquanto (26/10/2026). Revisitar
   quando a receita justificar: os termos do Hobby são para uso não comercial,
   e o Pro tira o teto de 12 funções e dá o Spend Management.
@@ -104,6 +111,20 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Início do celular
+  numa linha do mês (`web/appliquei-inicio-linha.js`): o que já passou
+  recolhido, "Você está aqui" no dia de hoje com o saldo das contas e o
+  Conferir, as contas dia a dia agrupadas por semana com Pagar e "Pagar as N"
+  na semana atual, a fatura do cartão no dia em que fecha, "onde aplicar" no
+  aporte e o fim do mês com a sobra prevista. No topo, "Posso gastar?" (cabe,
+  quanto cabe, ou passar para o cartão). Embaixo, lançar escrevendo como no
+  Telegram ("ifood 45 ontem"), com o que muda antes de confirmar e Desfazer
+  (o intérprete do bot passou para `web/appliquei-parser-lancamento.js` e o
+  servidor usa o mesmo arquivo). Os avisos do "O que notamos" viram placas
+  com o botão que resolve (limite sugerido, virar conta fixa, foi exceção).
+  "Como o mês deve fechar" junta a sobra contra a média, as categorias que
+  mudaram, o que os sonhos pedem e o que fazer com a sobra no dia 31.
 
 - 15/11/2026 · branch `claude/youthful-planck-30bkak` — Cupons promocionais
   com e sem prazo (admin → Cupons): desconto por N mensalidades ou para

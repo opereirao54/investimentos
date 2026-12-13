@@ -131,6 +131,8 @@ module.exports = [
       'web/appliquei-excluir-conta.js',
       'web/appliquei-privacidade.js',
       'web/appliquei-telegram.js',
+      'web/appliquei-parser-lancamento.js',
+      'web/appliquei-inicio-linha.js',
     ],
     languageOptions: {
       ecmaVersion: 2022,

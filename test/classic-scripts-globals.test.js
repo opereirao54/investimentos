@@ -70,6 +70,8 @@ const CLASSIC_SCRIPTS = [
   { file: 'web/appliquei-excluir-conta.js', indent: '' },
   { file: 'web/appliquei-privacidade.js', indent: '' },
   { file: 'web/appliquei-telegram.js', indent: '' },
+  { file: 'web/appliquei-parser-lancamento.js', indent: '' },
+  { file: 'web/appliquei-inicio-linha.js', indent: '' },
 ];
 
 for (const { file, indent } of CLASSIC_SCRIPTS) {
