@@ -90,9 +90,11 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   da categoria + o normal do dia a dia, arredondado para cima de 10 em 10, e
   vale para todo mês (não só o atual). Em Próximos meses, o dia a dia conta
   pelo normal com chave para desligar; a sobra é a de cada mês, sem somar a
-  do mês anterior; "Passado" e "4 anos" saem no celular (ficam no
-  computador); mês sem nada lançado no fim da janela sai da conta, com
-  aviso. Em Lançamentos, os dias depois de hoje somem da lista (estão na
+  do mês anterior; o "Passado" sai no celular (cada mês passado se vê pelo
+  seletor de mês; "4 anos" voltou para não ficar só no computador); mês sem
+  nada lançado no fim da janela sai da conta, com aviso e "Lançar entrada
+  fixa"; sem nada lançado depois do mês atual, a página diz "Ainda não dá
+  para ver" e os sonhos usam a sobra dos últimos meses. Em Lançamentos, os dias depois de hoje somem da lista (estão na
   linha do mês) e voltam durante a busca; fatura com mais de 5 compras
   mostra 4 e "Mais N compras"; "Não uso mais" numa assinatura só a tira do
   aviso (o app não cancela).
@@ -140,7 +142,12 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   ritmo. **Lançamentos**: Entra / Sai / Guarda como filtros, "Para arrumar"
   (sem categoria com sugestão, possível repetido) e "Buscar ou lançar" na
   barra de baixo ("mercado" busca; "mercado 52,90" mostra o que vai lançar e
-  quanto foi nos outros meses).
+  quanto foi nos outros meses). Paridade com o computador (trava
+  `e2e/paridade-mobile.spec.js`): "E se…?" (simular compra ou entrada) na
+  conta de cada mês, "Lançar entrada fixa" quando a renda para, "Ver todos
+  os limites e a soma" (montar o plano), o saldo trazido com "Ajustar" em
+  Como o mês deve fechar, e a gaveta Filtros com os seis tipos do extrato
+  (Cartão, Investimentos e Sonhos sozinhos viram etiqueta removível).
 
 - 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Início do celular
   numa linha do mês (`web/appliquei-inicio-linha.js`): o que já passou

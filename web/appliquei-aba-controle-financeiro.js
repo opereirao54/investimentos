@@ -7635,6 +7635,8 @@ function aplicarFiltrosExtrato() {
   }
 
   renderizarFiltrosAtivosExtrato();
+  // Os blocos Entra/Sai/Guarda do celular acompanham o tipo.
+  if (typeof pgLancTilesSync === 'function') pgLancTilesSync();
 
   // Vazio por FILTRO e vazio por MÊS SEM LANÇAMENTO são situações diferentes:
   // na primeira, o caminho de volta é limpar o filtro, e a mensagem tem de
@@ -7713,6 +7715,32 @@ var EXTRATO_ORDENS = [
   ['valor', 'Maior valor'],
 ];
 var extratoRascunho = null;
+// Tipo na gaveta do celular: os mesmos seis do computador. "Sai" e "Guarda"
+// do topo de Lançamentos juntam dois deles; aí os dois aparecem marcados.
+var EXTRATO_TIPOS_FOLHA = [
+  ['todos', 'Todos'],
+  ['receita', 'Entradas'],
+  ['despesa', 'Saídas'],
+  ['cartao', 'Cartão'],
+  ['investimento', 'Investimentos'],
+  ['sonho', 'Sonhos'],
+];
+
+/** Rótulo da etiqueta do tipo: só os que os blocos Entra/Sai/Guarda não mostram. */
+function _extTipoEtiqueta(tipo) {
+  if (!tipo || tipo === 'todos' || tipo === 'receita') return '';
+  const r = EXTRATO_TIPOS_FOLHA.find((x) => x[0] === tipo);
+  return r ? r[1] : '';
+}
+
+/** As abas do computador acompanham o tipo escolhido em outro lugar. */
+function _extSincronizarAbasTipo() {
+  const ativo = extratoTipoAtivo || 'todos';
+  document.querySelectorAll('.ext-tab').forEach((b) => {
+    const m = (b.getAttribute('onclick') || '').match(/'(\w+)'\)/);
+    b.classList.toggle('on', !!m && m[1] === ativo);
+  });
+}
 
 function _extRotuloOrdem(o) {
   const r = EXTRATO_ORDENS.find((x) => x[0] === o);
@@ -7740,6 +7768,8 @@ function renderizarFiltrosAtivosExtrato() {
   const wrap = document.getElementById('extratoAtivos');
   if (!wrap) return;
   const chips = [];
+  const tipoRot = _extTipoEtiqueta(extratoTipoAtivo);
+  if (tipoRot) chips.push(['tipo', tipoRot]);
   if (extratoOrdem !== 'recentes') chips.push(['ordem', _extRotuloOrdem(extratoOrdem)]);
   if (extratoOrigemAtiva) {
     chips.push(['origem', extratoOrigensDoMes.get(extratoOrigemAtiva) || 'Conta']);
@@ -7767,6 +7797,11 @@ function renderizarFiltrosAtivosExtrato() {
 }
 
 function tirarFiltroExtrato(qual) {
+  if (qual === 'tipo') {
+    extratoTipoAtivo = 'todos';
+    _extSincronizarAbasTipo();
+    return aplicarFiltrosExtrato();
+  }
   if (qual === 'ordem') return mudarOrdemExtrato('recentes');
   if (qual === 'origem') {
     extratoOrigemAtiva = '';
@@ -7778,6 +7813,10 @@ function tirarFiltroExtrato(qual) {
 }
 
 function limparFiltrosExtrato() {
+  if (_extTipoEtiqueta(extratoTipoAtivo)) {
+    extratoTipoAtivo = 'todos';
+    _extSincronizarAbasTipo();
+  }
   extratoOrigemAtiva = '';
   const sel = document.getElementById('extratoOrigem');
   if (sel) sel.value = '';
@@ -7792,7 +7831,7 @@ function _extItensComRascunho(r, ignorar) {
   if (!lista) return [];
   return Array.from(lista.querySelectorAll('.extrato-item:not(.ext-fatura-linha)')).filter(
     (el) =>
-      extratoTipoBate(extratoTipoAtivo, el.dataset.extTipo) &&
+      extratoTipoBate(r.tipo || extratoTipoAtivo, el.dataset.extTipo) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca)) &&
       (ignorar === 'origem' || !r.origem || el.dataset.extOrigem === r.origem) &&
       (ignorar === 'categoria' || !r.categoria || el.dataset.extCat === r.categoria)
@@ -7805,6 +7844,7 @@ function _extSomaAbs(itens) {
 
 function abrirFolhaFiltros() {
   extratoRascunho = {
+    tipo: extratoTipoAtivo || 'todos',
     ordem: extratoOrdem,
     origem: extratoOrigemAtiva,
     categoria: extratoCategoriaAtiva,
@@ -7834,7 +7874,7 @@ function mudarRascunhoFiltros(campo, valor) {
 }
 
 function limparRascunhoFiltros() {
-  extratoRascunho = { ordem: 'recentes', origem: '', categoria: '' };
+  extratoRascunho = { tipo: 'todos', ordem: 'recentes', origem: '', categoria: '' };
   renderizarFolhaFiltros();
 }
 
@@ -7852,6 +7892,22 @@ function renderizarFolhaFiltros() {
       arg(v) +
       ')">' +
       { recentes: 'Recentes', antigos: 'Antigos', valor: 'Maior valor' }[v] +
+      '</button>';
+  });
+  html += '</div></div>';
+
+  // Tipo: as seis abas do computador, como etiquetas de tocar.
+  const tipoR = r.tipo || 'todos';
+  html += '<div class="ext-folha-sec"><span>Tipo</span><div class="ext-folha-cats">';
+  EXTRATO_TIPOS_FOLHA.forEach(([v, rot]) => {
+    const on = v === 'todos' ? tipoR === 'todos' : tipoR !== 'todos' && extratoTipoBate(tipoR, v);
+    html +=
+      '<button type="button" class="ext-folha-cat" aria-pressed="' +
+      on +
+      '" onclick="mudarRascunhoFiltros(\'tipo\',' +
+      arg(v) +
+      ')">' +
+      rot +
       '</button>';
   });
   html += '</div></div>';
@@ -7922,6 +7978,10 @@ function renderizarFolhaFiltros() {
 function aplicarFolhaFiltros() {
   const r = extratoRascunho;
   if (!r) return fecharFolhaFiltros();
+  if (r.tipo && r.tipo !== extratoTipoAtivo) {
+    extratoTipoAtivo = r.tipo;
+    _extSincronizarAbasTipo();
+  }
   extratoOrigemAtiva = r.origem || '';
   const sel = document.getElementById('extratoOrigem');
   if (sel) sel.value = extratoOrigemAtiva;

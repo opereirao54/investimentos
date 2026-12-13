@@ -13836,7 +13836,7 @@
             /* ---- Próximos meses ---- */
             #controle .ctl-proj > div[data-mob-aba="projecao"]:has(.btn-tab-dre) { display: none !important; }
             #mobDRE .mi-card { margin: 0; }
-            .pg-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--cor-superficie); }
+            .pg-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--cor-superficie); }
             .pg-seg button {
                 min-height: 40px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
                 font: 600 14px 'Figtree', sans-serif; color: var(--cor-texto-secundario);
@@ -13844,6 +13844,8 @@
             .pg-seg button[aria-pressed="true"] { background: var(--cor-branco); color: var(--cor-texto-principal); box-shadow: 0 1px 3px rgba(16, 30, 19, 0.12); }
             .pg-hero { padding: 14px 16px 6px; border-top: 4px solid var(--cor-primaria); }
             .pg-hero.neg { border-top-color: var(--cor-erro); }
+            .pg-hero.neu { border-top-color: var(--cor-borda); }
+            .pg-hero.neu .pg-hero-tit { color: var(--cor-texto-principal); }
             .pg-hero-tit { margin: 4px 0 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; color: var(--tinta-verde); }
             .pg-hero.neg .pg-hero-tit { color: var(--cor-erro); }
             .pg-hero .pg-frase { margin-top: 6px; }
@@ -13977,6 +13979,10 @@
             .pg-arr-topo b { font-family: 'DM Mono', monospace; font-weight: 500; white-space: nowrap; }
             .pg-arr-it .pg-sub { margin: 2px 0 8px; }
             .pg-arr-it .pg-bts2 { margin-top: 0; }
+            .pg-renda { margin: 10px 0 0; }
+            .pg-renda-bt { margin-top: 12px; }
+            .pg-sim { margin-top: 10px; white-space: normal; }
+            .ln-carregado { margin-top: 14px; }
             .pg-chip {
                 min-height: 40px; display: inline-flex; align-items: center; gap: 4px; padding: 0 12px; border-radius: 12px; cursor: pointer;
                 font: 600 14.5px 'Figtree', sans-serif; background: var(--cor-branco); border: 1px solid var(--cor-borda2); color: var(--cor-texto-principal);
@@ -18950,7 +18956,7 @@
     <script src="/web/appliquei-desempenho.js?v=fase4"></script>
     <script src="/web/appliquei-ir.js?v=fase4"></script>
     <script src="/web/appliquei-insights.js?v=insights-1"></script>
-    <script src="/web/appliquei-aba-controle-financeiro.js?v=inicio-paginas-1"></script>
+    <script src="/web/appliquei-aba-controle-financeiro.js?v=inicio-paginas-2"></script>
     <script src="/web/appliquei-projecao-caixa.js?v=projecao-caixa-1"></script>
     <script src="/web/appliquei-faturas.js?v=fatura-excluir-1"></script>
     <script src="/web/appliquei-categorias-palavras.js?v=importar-fatura-6"></script>
@@ -18981,7 +18987,7 @@
     <!-- Lançamentos pelo Telegram. Depois de controle-financeiro (criarLancamentos)
          e contas (salvarContas). -->
     <script src="/web/appliquei-telegram.js?v=boas-vindas-telegram"></script>
-    <script src="/web/appliquei-inicio-linha.js?v=inicio-paginas-1"></script>
-    <script src="/web/appliquei-inicio-paginas.js?v=inicio-paginas-1"></script>
+    <script src="/web/appliquei-inicio-linha.js?v=inicio-paginas-2"></script>
+    <script src="/web/appliquei-inicio-paginas.js?v=inicio-paginas-2"></script>
 </body>
 </html>

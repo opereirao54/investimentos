@@ -1042,13 +1042,20 @@ function pgFoiDetalheHtml(f) {
   var fixas = _pg.foiVer === 'fixas';
   var linhas = f.cats[fixas ? 'fixas' : 'dia'];
   var tit = fixas ? 'Contas fixas, por categoria' : 'Dia a dia, por categoria';
+  // A tela do computador com todos os limites e a soma ao vivo.
+  var plano =
+    typeof abrirMontarPlano === 'function'
+      ? '<button type="button" class="mi-link ln-centro" onclick="abrirMontarPlano()">Ver todos os limites e a soma</button>'
+      : '';
   if (!linhas.length)
     return (
       '<section class="mi-card ln-sec"><h2 class="ln-sec-tit">' +
       tit +
       '</h2><p class="ln-sec-txt">' +
       (fixas ? 'Nenhuma conta fixa neste mês.' : 'Nenhum gasto do dia a dia neste mês.') +
-      '</p></section>'
+      '</p>' +
+      plano +
+      '</section>'
     );
   var max = Math.max.apply(
     null,
@@ -1101,6 +1108,7 @@ function pgFoiDetalheHtml(f) {
     corpo +
     mais +
     botao +
+    plano +
     '</section>'
   );
 }
@@ -1822,6 +1830,8 @@ function pgProxRender(d) {
     return pgProxPeriodo(12);
   var desde = Math.max(0, d.indiceAtual || 0);
   var meses = d.meses.slice(desde);
+  // O "E se…?" do computador (projSimAbrir) lê a projeção preparada.
+  if (typeof projPreparar === 'function') projPreparar(d);
   var hoje = meses[0];
   var normal = pgNormal(pgTransacoes(), hoje.mes, hoje.ano, 6);
   var contar = pgContarDia() && normal.qtd > 0;
@@ -1838,16 +1848,29 @@ function pgProxRender(d) {
     serie = serie.slice(0, fim + 1);
     meses = meses.slice(0, fim + 1);
   }
+  // A renda parou de ser lançada e as contas não (o aviso do computador).
+  var parou = -1;
+  for (var k = 1; k < serie.length; k++)
+    if (serie[k].entra <= 0.005 && serie[k - 1].entra > 0.005) {
+      parou = serie.slice(k).every(function (x) {
+        return x.entra <= 0.005;
+      })
+        ? k
+        : -1;
+      if (parou > -1) break;
+    }
   var mudancas = typeof projOQueMuda === 'function' ? projOQueMuda(meses, 0) : [];
   var marcas = pgProxMarcas(serie, mudancas, 0);
   _pg.prox = {
     d: d,
+    desde: desde,
     meses: meses,
     serie: serie,
     normal: normal,
     contar: contar,
     marcas: marcas,
     cortado: cortado,
+    parou: parou,
   };
   if (_pg.proxSel >= serie.length) _pg.proxSel = -1;
   alvo.innerHTML =
@@ -1876,6 +1899,7 @@ function pgProxSegHtml(n) {
     bt(12, '12 meses') +
     bt(24, '2 anos') +
     bt(36, '3 anos') +
+    bt(48, '4 anos') +
     '</div>'
   );
 }
@@ -1909,7 +1933,17 @@ function pgProxHeroHtml() {
   var tit;
   var txt;
   var cls = 'ok';
-  if (falta === -1) {
+  var parou = p.parou;
+  var semEntrada = false;
+  if (s.length === 1) {
+    // Nada lançado depois deste mês: não há o que responder ainda.
+    cls = 'neu';
+    tit = 'Ainda não dá para ver';
+    txt =
+      'Não há nada lançado depois de ' +
+      PG_MESES[hoje.mes] +
+      '. Com a renda e as contas lançadas como fixas, os próximos meses aparecem aqui.';
+  } else if (falta === -1) {
     tit = 'Não, sobra todo mês';
     var menor = s.slice(1).reduce(function (a, x) {
       return !a || x.sobra < a.sobra ? x : a;
@@ -1925,7 +1959,7 @@ function pgProxHeroHtml() {
   } else {
     var m = s[falta];
     var quanto = -m.sobra;
-    var semEntrada = m.entra <= 0.005 && s[falta - 1].entra > 0.005;
+    semEntrada = falta === parou;
     var porPouco = quanto < Math.max(300, m.entra * 0.05);
     var nomeMes = PG_MESES[m.mes] + (m.ano !== hoje.ano ? ' de ' + m.ano : '');
     cls = 'neg';
@@ -1969,6 +2003,16 @@ function pgProxHeroHtml() {
           : 'desligado: só o que já está lançado') +
         '</small></span><span class="pg-chave-trilho" aria-hidden="true"><i></i></span></button>'
       : '<p class="ln-nota pg-hero-nota">Só o que já está lançado: o dia a dia entra na conta quando houver um mês de histórico.</p>';
+  var renda = '';
+  if (parou > -1 && typeof projLancarEntradaFixa === 'function')
+    renda =
+      (semEntrada
+        ? ''
+        : '<p class="pg-sub pg-renda">A partir de ' +
+          PG_MESES[s[parou].mes] +
+          (s[parou].ano !== hoje.ano ? '/' + String(s[parou].ano).slice(-2) : '') +
+          ' não há entrada lançada.</p>') +
+      '<button type="button" class="ln-bt o ln-largo pg-renda-bt" onclick="projLancarEntradaFixa()">Lançar entrada fixa</button>';
   return (
     '<section class="mi-card pg-hero ' +
     cls +
@@ -1976,6 +2020,7 @@ function pgProxHeroHtml() {
     pgEsc(tit) +
     '</p>' +
     (txt ? '<p class="pg-frase">' + txt + '</p>' : '') +
+    renda +
     chave +
     '</section>'
   );
@@ -2099,7 +2144,10 @@ function pgProxGraficoHtml() {
       PG_MESES[ult.mes] +
       '/' +
       String(ult.ano).slice(-2) +
-      ' não há nada lançado, então a conta para aí.</p>'
+      ' não há nada lançado, então a conta para aí.' +
+      (ult.entra > 0.005 && p.parou === -1 && typeof projLancarEntradaFixa === 'function'
+        ? ' Se a renda se repete, lance-a como fixa e a conta segue.</p><button type="button" class="ln-bt o ln-largo pg-renda-bt" onclick="projLancarEntradaFixa()">Lançar entrada fixa</button>'
+        : '</p>')
     : '';
   return (
     '<section class="mi-card ln-sec pg-graf" id="pgProxGraf" aria-labelledby="pgCadaTit"><h2 class="ln-sec-tit" id="pgCadaTit">Quanto sobra em cada mês</h2><p class="pg-sub">Toque num mês para ver a conta dele.</p>' +
@@ -2173,7 +2221,17 @@ function pgProxDetalheHtml() {
     i +
     ')">Ver lançamentos</button><button type="button" class="ln-bt o" onclick="pgProxVerInicio(' +
     i +
-    ')">Ver no Início</button></div></div>'
+    ')">Ver no Início</button></div>' +
+    // O simulador do computador: compra (à vista ou parcelada) ou entrada
+    // neste mês, sem gravar nada.
+    (typeof projSimAbrir === 'function'
+      ? '<button type="button" class="mi-link ln-centro pg-sim" onclick="projSimAbrir(' +
+        (i + (p.desde || 0)) +
+        ')">E se eu comprar ou receber algo em ' +
+        PG_MESES[x.mes] +
+        '?</button>'
+      : '') +
+    '</div>'
   );
 }
 
@@ -2367,11 +2425,21 @@ function pgProxSonhosHtml() {
   if (!sonhos.length) return '';
   var s = _pg.prox.serie;
   var futuros = s.slice(1);
-  var media = futuros.length
-    ? futuros.reduce(function (a, x) {
+  var nm = _pg.prox.normal;
+  // Sem nada lançado à frente, a média dos meses que vêm seria zero e todo
+  // sonho "não chegaria". Aí vale a sobra dos últimos meses, e a frase diz.
+  var media;
+  var deOnde;
+  if (futuros.length) {
+    media =
+      futuros.reduce(function (a, x) {
         return a + x.sobra;
-      }, 0) / futuros.length
-    : 0;
+      }, 0) / futuros.length;
+    deOnde = 'A sobra média de ';
+  } else if (nm && nm.qtd) {
+    media = nm.entrou - nm.fixas - nm.dia - nm.guardou;
+    deOnde = 'Nada lançado à frente, então vale a sobra dos últimos meses: ';
+  } else return '';
   var hojeK = s[0].ano * 12 + s[0].mes;
   var r = pgSonhosRitmo(sonhos, media, hojeK).slice(0, 4);
   var linhas = r
@@ -2400,7 +2468,9 @@ function pgProxSonhosHtml() {
     })
     .join('');
   return (
-    '<section class="mi-card ln-sec pg-sonhos" aria-labelledby="pgSonhosTit"><h2 class="ln-sec-tit" id="pgSonhosTit">Seus sonhos nesse ritmo</h2><p class="pg-sub">A sobra média de <b class="valor-mascarado">' +
+    '<section class="mi-card ln-sec pg-sonhos" aria-labelledby="pgSonhosTit"><h2 class="ln-sec-tit" id="pgSonhosTit">Seus sonhos nesse ritmo</h2><p class="pg-sub">' +
+    deOnde +
+    '<b class="valor-mascarado">' +
     pgEsc(pgRedondo(media)) +
     '</b> por mês, um sonho de cada vez.</p>' +
     linhas +
@@ -2568,6 +2638,16 @@ function pgLancTile(tipo) {
     b.setAttribute('aria-pressed', String(!!k && k[1] === _pg.lancTipo));
   });
   if (typeof aplicarFiltrosExtrato === 'function') aplicarFiltrosExtrato();
+}
+
+/** Os blocos acompanham o tipo escolhido fora deles (Filtros → Tipo, etiqueta). */
+function pgLancTilesSync() {
+  if (typeof extratoTipoAtivo === 'undefined') return;
+  _pg.lancTipo = extratoTipoAtivo || 'todos';
+  document.querySelectorAll('#mobExtResumo .pg-tile').forEach(function (b) {
+    var k = (b.getAttribute('onclick') || '').match(/'(\w+)'/);
+    b.setAttribute('aria-pressed', String(!!k && k[1] === _pg.lancTipo));
+  });
 }
 
 // ---- Para arrumar ----

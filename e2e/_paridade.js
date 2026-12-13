@@ -51,9 +51,15 @@ const ESTADOS_MOB = {
     "mobSegControle('resumo')",
     "mobSegControle('extrato')",
     "mobSegControle('projecao')",
-    // Na Projeção os meses começam fechados: abrir um mostra as linhas do mês,
-    // "Ver no extrato" e "Simular ajuste".
-    "mobSegControle('projecao'); mobDreIrPara(0, true)",
+    // Próximos meses: tocar num mês abre a conta dele, "Ver lançamentos" e o
+    // "E se…?" do computador (projSimAbrir).
+    "linIrPara('projecao'); pgProxMes(0)",
+    // Para onde foi: categorias, limites e o que se repete todo mês; a lista
+    // de assinaturas e contas fixas abre numa folha (a mesma do computador).
+    "linIrPara('gastos')",
+    "linIrPara('gastos'); pgAssinVer()",
+    // Como o mês deve fechar: a sobra, os sonhos e o saldo trazido (Ajustar).
+    "mobFolhaFechar(); linIrPara('fecha')",
     // Os avisos de "O que notamos" abrem em tela cheia, com o cartão do desktop.
     "mobSegControle('resumo'); mobStoryAbrir(0)",
     // "Hoje" só aparece fora do mês corrente (no mês corrente não faria nada).
@@ -153,6 +159,21 @@ const EQUIVALENTES = {
     'no celular a ordem fica na gaveta "Filtros" do extrato (abrirFolhaFiltros → Ordenar → Ver N lançamentos); fora de "Recentes" vira etiqueta removível',
   '#sonhoCategoria':
     'no celular a categoria do sonho é escolhida pelos blocos de tocar da primeira tela do cadastro (mobSonhoCategoria), que escrevem no mesmo select',
+  // Início do celular em páginas (Dez/2026, appliquei-inicio-paginas.js).
+  'fn:ctlIrParaTipo':
+    'entrou/saiu/guardou do resumo do web levam ao extrato filtrado; no celular são os blocos Entra/Sai/Guarda no topo de Lançamentos (pgLancTile), e Cartão, Investimentos ou Sonhos sozinhos ficam em Filtros → Tipo',
+  'fn:filtrarExtrato':
+    "abas de tipo do extrato do web; no celular os blocos Entra/Sai/Guarda de Lançamentos (pgLancTile) e, um tipo por vez como no web, a gaveta Filtros → Tipo (mudarRascunhoFiltros('tipo')); o ativo vira etiqueta removível",
+  'fn:filtrarExtratoPorBusca':
+    'busca do extrato do web; no celular é o campo "Buscar ou lançar" fixo em Lançamentos (pgBuscaDigitar → filtrarExtratoPorBusca), que também lança o que não acha',
+  'fn:verCategoriaNoExtrato':
+    'categoria do plano no web leva ao extrato filtrado; no celular é tocar na categoria em Para onde foi e "Ver os N lançamentos" na folha dela (pgFoiCategoria → pgFoiVerLancamentos → filtrarExtratoPorCategoria)',
+  'fn:definirLimiteRapido':
+    '"+ Limite" da categoria no web; no celular é tocar na categoria em Para onde foi e usar − / + e "Salvar o limite" na folha dela (pgFoiCategoria → pgFoiSalvarLimite → definirLimiteCategoria); "Ver todos os limites e a soma" abre o mesmo abrirMontarPlano',
+  'fn:mudarMesesDRE':
+    'período da projeção no web; no celular 12 meses, 2, 3 e 4 anos ficam no topo de Próximos meses (pgProxPeriodo, mesmo estado qtdMesesDRE); o "Passado" vira o seletor de mês do Início: cada mês passado abre em Lançamentos, Para onde foi e Como o mês fechou (com a sobra dos meses anteriores)',
+  'fn:projVerNoExtrato':
+    '"Ver no extrato" do mês da projeção no web; no celular é "Ver lançamentos" na conta do mês em Próximos meses (pgProxVerLancamentos: vai ao mês e abre Lançamentos)',
   'fn:filtrarExtratoPorOrigem':
     'no celular conta/cartão fica na gaveta "Filtros" do extrato (abrirFolhaFiltros → Conta ou cartão → Ver N lançamentos); a ativa vira etiqueta removível',
 };

@@ -202,6 +202,28 @@ test('o filtro por tipo e o por categoria se somam', () => {
   assert.equal(bate('guarda', 'despesa'), false);
 });
 
+test('a gaveta Filtros do celular tem os seis tipos do computador', () => {
+  // As abas de tipo do computador não aparecem no celular: Entra/Sai/Guarda
+  // juntam dois tipos, e Cartão, Investimentos ou Sonhos sozinhos moram na
+  // gaveta. Sem isso, o filtro vira "só no computador".
+  const lista = CF.match(/var EXTRATO_TIPOS_FOLHA = (\[[\s\S]*?\]);/)[1];
+  const tipos = new Function('return ' + lista)().map((x) => x[0]);
+  assert.deepEqual(tipos, ['todos', 'receita', 'despesa', 'cartao', 'investimento', 'sonho']);
+  assert.match(CF, /mudarRascunhoFiltros\(\\'tipo\\',/);
+  assert.match(CF, /extratoTipoBate\(r\.tipo \|\| extratoTipoAtivo, el\.dataset\.extTipo\)/);
+  // A etiqueta só aparece para o tipo que os três blocos não mostram.
+  const corpo = CF.match(/function _extTipoEtiqueta\(tipo\) \{[\s\S]*?\n\}/)[0];
+  const etiqueta = new Function(
+    'var EXTRATO_TIPOS_FOLHA = ' + lista + ';\n' + corpo + '\nreturn _extTipoEtiqueta;'
+  )();
+  assert.equal(etiqueta('todos'), '');
+  assert.equal(etiqueta('receita'), '');
+  assert.equal(etiqueta('saida'), '');
+  assert.equal(etiqueta('guarda'), '');
+  assert.equal(etiqueta('cartao'), 'Cartão');
+  assert.equal(etiqueta('sonho'), 'Sonhos');
+});
+
 test('lista vazia por filtro diz coisa diferente de mês sem lançamento', () => {
   // Na primeira, o caminho de volta é limpar o filtro — e a mensagem tem de
   // dizer isso, senão parece que o mês não tem nada.

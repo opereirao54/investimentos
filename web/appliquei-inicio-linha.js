@@ -2077,6 +2077,7 @@ function linFechaHtml(d) {
         linhasDelta +
         '</div><p class="ln-nota">Cada categoria contra a média dos 3 meses anteriores.</p>'
       : '') +
+    _linCarregadoHtml(d) +
     '</section>';
 
   var secSonhos = '';
@@ -2167,6 +2168,37 @@ function linFechaHtml(d) {
     '<button type="button" class="mi-link ln-centro" onclick="abrirRelatorioDoMesVisao()">Relatório completo de ' +
     mesNome +
     ' <i class="ph ph-caret-right" aria-hidden="true"></i></button>'
+  );
+}
+
+/**
+ * O que veio do mês anterior e a sobra acumulada, com o "Ajustar" do
+ * computador (editarSaldoMesAnterior abre a folha do saldo no celular).
+ */
+function _linCarregadoHtml(d) {
+  if (typeof editarSaldoMesAnterior !== 'function') return '';
+  var v = Number(d.carregado) || 0;
+  var livre = Number(d.saldoLivre) || 0;
+  var ant = LIN_MESES[(d.mes + 11) % 12];
+  var txt =
+    Math.abs(v) < 0.005 && !d.carregadoManual
+      ? 'Nada veio de ' + ant + '. Se havia dinheiro na conta, ajuste aqui.'
+      : (d.carregadoManual
+          ? 'Com o saldo de ' + ant + ' ajustado'
+          : 'Com o que sobrou até ' + ant) +
+        ', a sobra acumulada fica em <b class="valor-mascarado' +
+        (livre < 0 ? ' neg' : '') +
+        '">' +
+        linEsc(linMoeda(livre)) +
+        '</b>.';
+  return (
+    '<button type="button" class="mi-carregado ln-carregado" onclick="editarSaldoMesAnterior(' +
+    d.mes +
+    ',' +
+    d.ano +
+    ')"><i class="ph ph-arrow-elbow-down-right" aria-hidden="true"></i><span>' +
+    txt +
+    '</span><span class="mi-link">Ajustar</span></button>'
   );
 }
 
