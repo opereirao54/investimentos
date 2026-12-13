@@ -9013,6 +9013,14 @@
         .mpd-classe small.pos { color:var(--tinta-verde); } .mpd-classe small.neg { color:var(--cor-erro); }
         .mpd-fol { padding:10px 0; border-bottom:1px solid var(--cor-borda); }
         .mpd-fol:last-child { border-bottom:0; }
+        /* O que conta como reserva (mpReservaEscolhaHtml): recolhido no Fôlego. */
+        .mpd-res { margin-top: 6px; }
+        .mpd-res > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--tinta-verde); }
+        .mpd-res-op { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; cursor: pointer; }
+        .mpd-res-op input { margin: 0; accent-color: var(--cor-primaria); }
+        .mpd-res-nm { display: flex; flex-direction: column; }
+        .mpd-res-nm small { font-size: 11.5px; color: var(--cor-texto-mutado); }
+        .mpd-res-vl { font-family: 'DM Mono', monospace; font-size: 13px; }
         .mpd-fol-topo { display:flex; justify-content:space-between; gap:10px; align-items:baseline; font-size:13px; }
         .mpd-fol-topo .mpd-num { font-family:'DM Mono',monospace; font-size:15px; }
         .mpd-fol small { display:block; font-size:11.5px; color:var(--cor-texto-mutado); margin-top:3px; line-height:1.4; }
@@ -13503,7 +13511,7 @@
             .ln-opcao-txt small { font-size: 13px; line-height: 1.35; color: var(--cor-texto-mutado); }
             .ln-posso-fim { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
             .mi-link.ln-neutro { color: var(--cor-texto-secundario); }
-            .ln-hero-links { display: flex; justify-content: space-between; margin-top: 2px; }
+            .ln-hero-links { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; margin-top: 2px; }
 
             /* ---- A linha ---- */
             .ln { margin: 0 -4px 8px -10px; }
@@ -13942,20 +13950,60 @@
             .pg-lanc-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -6px 0 4px; }
             .pg-lanc-cab .pg-sub { margin: 0; }
             .pg-lanc-cab .mi-link { gap: 6px; }
-            .pg-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
-            .pg-tile {
-                display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 64px; min-width: 0; box-sizing: border-box;
-                padding: 10px 10px 10px 12px; border-radius: 16px; border: 1.5px solid var(--cor-borda); background: var(--cor-branco);
-                font-family: inherit; text-align: left; cursor: pointer;
+            /* ---- Lançamentos: a conta do mês ---- */
+            /* Dentro do cartão do topo: uma faixa de ponta a ponta, sem cartão dentro de cartão. */
+            .pg-cm {
+                padding: 12px 0 0; overflow: hidden; margin: 6px -16px 12px;
+                border-width: 1px 0; border-radius: 0; box-shadow: none; background: none;
             }
-            .pg-tile > span { font-size: 13px; font-weight: 600; color: var(--cor-texto-secundario); }
-            .pg-tile > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 500; letter-spacing: -0.5px; }
-            .pg-tile.ent > b { color: var(--tinta-verde); }
-            .pg-tile.sai > b { color: var(--cor-texto-principal); }
-            .pg-tile.gua > b { color: var(--cor-info); }
-            .pg-tile[aria-pressed="true"] { border-color: var(--cor-primaria); background: var(--cor-bg-primaria); }
-            .pg-tile.sai[aria-pressed="true"] { border-color: var(--cor-cartao); background: var(--cor-bg-amber); }
-            .pg-tile.gua[aria-pressed="true"] { border-color: var(--cor-info); background: color-mix(in srgb, var(--cor-info) 10%, var(--cor-branco)); }
+            .pg-cm-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 10px 0 16px; }
+            .pg-cm-cab .mi-link { gap: 4px; }
+            .pg-cm-frase { margin: 0; padding: 0 16px 14px; line-height: 1.45; }
+            .pg-cm-frase b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); }
+            .pg-cm-frase strong { color: var(--cor-texto-principal); }
+            .pg-cm-prev { display: block; margin-top: 4px; font-size: 13px; color: var(--cor-texto-mutado); }
+            .pg-cm-prev b { color: inherit; }
+            .pg-cm-corpo { border-top: 1px solid var(--cor-borda); }
+            .pg-cm-lin {
+                display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; column-gap: 8px;
+                width: 100%; min-height: 48px; box-sizing: border-box; padding: 6px 12px 6px 16px; margin: 0;
+                border: 0; border-top: 1px solid var(--cor-borda); background: none; font-family: inherit; text-align: left;
+                color: var(--cor-texto-principal); cursor: pointer;
+            }
+            .pg-cm-corpo > .pg-cm-lin:first-child { border-top: 0; }
+            .pg-cm-lin .pg-linha-nm { font-size: 15.5px; font-weight: 700; }
+            .pg-cm-lin .pg-linha-nm small { font-weight: 400; }
+            .pg-cm-lin.fi { padding-left: 34px; min-height: 52px; }
+            .pg-cm-lin.fi .pg-linha-nm { font-size: 15px; font-weight: 600; }
+            .pg-cm-lin > b { font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 500; white-space: nowrap; text-align: right; }
+            .pg-cm-lin > b.ent { color: var(--tinta-verde); }
+            .pg-cm-lin > b.sai, .pg-cm-lin > b.neg { color: var(--tinta-vermelho); }
+            .pg-cm-lin > b.gua { color: var(--tinta-azul); }
+            .pg-cm-lin > i { font-size: 14px; color: var(--cor-texto-mutado); }
+            .pg-cm-lin[aria-pressed="true"] { background: var(--cor-bg-primaria); box-shadow: inset 0 0 0 2px var(--cor-primaria); }
+            .pg-cm-fv { grid-column: 1 / -1; margin-top: 2px; font-size: 12.5px; color: var(--cor-texto-mutado); white-space: nowrap; }
+            .pg-cm-fv b { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .pg-cm-lin.tot { cursor: default; min-height: 52px; border-top: 2px solid var(--cor-texto-principal); }
+            .pg-cm-lin.tot .pg-linha-nm { font-size: 16px; }
+            .pg-cm-lin.tot > b { font-size: 16.5px; }
+            .pg-cm-sonho {
+                display: flex; align-items: center; gap: 10px; margin: 0 12px 12px 34px; padding: 10px 10px 10px 12px;
+                border-radius: 12px; background: color-mix(in srgb, var(--cor-info) 9%, var(--cor-branco));
+                font-size: 14px; line-height: 1.4; color: var(--cor-texto-principal);
+            }
+            .pg-cm-sonho > span { flex: 1; min-width: 0; }
+            .pg-cm-sonho b { font-family: 'DM Mono', monospace; font-weight: 500; }
+            .pg-cm-guardar { min-height: 40px; }
+            .pg-cm-fixo { padding: 14px 16px 16px; border-top: 1px solid var(--cor-borda); background: var(--cor-superficie); }
+            .pg-cm-h3 { margin: 0; font-size: 15.5px; font-weight: 700; color: var(--cor-texto-principal); }
+            .pg-cm-fixo .pg-sub { margin: 2px 0 0; line-height: 1.45; }
+            .pg-cm-fixo .pg-sub b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); }
+            .pg-cm-barra { display: flex; gap: 2px; height: 12px; margin-top: 12px; border-radius: 99px; overflow: hidden; background: var(--cor-borda); }
+            .pg-cm-barra .fixo, .pg-cm-fxbt.fixo i { background: var(--cor-texto-secundario); }
+            .pg-cm-barra .variavel, .pg-cm-fxbt.variavel i { background: color-mix(in srgb, var(--cor-primaria) 45%, var(--cor-branco)); }
+            .pg-cm-fxbt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+            .pg-cm-fxbt i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+            .pg-cm-fxbt[aria-pressed="true"] { border-color: var(--cor-primaria); background: var(--cor-bg-primaria); color: var(--tinta-verde); }
             .pg-arrumar, .pg-previstos {
                 display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; box-sizing: border-box; margin-bottom: 10px;
                 padding: 8px 8px 8px 14px; border-radius: 16px; font-family: inherit; text-align: left; cursor: pointer;
@@ -13966,7 +14014,7 @@
             .pg-arrumar .ln-bt { min-height: 40px; }
             .pg-previstos { background: none; border: 1.5px dashed var(--cor-borda2); padding-right: 12px; }
             .pg-previstos > i { color: var(--cor-texto-mutado); }
-            #controle:not(.pg-buscando) #extratoUnificado .ext-dia[data-pg-previsto] { display: none !important; }
+            #controle:not(.pg-buscando):not(.pg-filtrando) #extratoUnificado .ext-dia[data-pg-previsto] { display: none !important; }
             #controle.pg-buscando .pg-lanc-topo { display: none; }
             .ext-fatura:not(.filtrada):not(.pg-todas) .ext-fatura-itens > .extrato-item:nth-child(n+5) { display: none; }
             .ext-fatura.filtrada .pg-fat-mais, .ext-fatura.pg-todas .pg-fat-mais { display: none; }
@@ -14083,14 +14131,9 @@
             .mob-pat { margin-bottom: 22px; }
             #meu_patrimonio .mpd-linha { display: block; margin: 0; }
 
+            /* Cabeçalho "Guardado nos sonhos" (Meus sonhos no celular). */
             .mpm-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
             .mpm-tit { margin: 0; font-size: 15px; font-weight: 700; color: var(--cor-texto-mutado); }
-            .mpm-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--cor-fundo); border: 1px solid var(--cor-borda); border-radius: 12px; padding: 3px; }
-            .mpm-seg button {
-                min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; cursor: pointer;
-                font: 700 13px 'Figtree', sans-serif; color: var(--cor-texto-mutado);
-            }
-            .mpm-seg button[aria-selected="true"] { background: var(--cor-branco); color: var(--cor-texto-principal); box-shadow: 0 1px 3px rgba(16, 30, 19, 0.12); }
             .mpm-valor {
                 margin: 8px 0 0; font-family: 'DM Mono', monospace; font-size: 34px; font-weight: 500;
                 letter-spacing: -1.4px; line-height: 1.05; color: var(--cor-texto-principal); overflow-wrap: anywhere;
@@ -14100,28 +14143,12 @@
             .mpm-delta.pos { color: var(--tinta-verde); }
             .mpm-delta.neg { color: var(--cor-erro); }
             .mpm-delta.neu { color: var(--cor-texto-mutado); }
-            .mpm-quando { margin: 3px 0 0; font-size: 12.5px; color: var(--cor-texto-mutado); }
-            .mpm-nota { margin: 6px 0 0; font-size: 12.5px; color: var(--cor-texto-mutado); }
-            .mpm-nota b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-erro); }
-            /* "Você tem" não é dívida: sai do vermelho. */
-            .mpm-nota b.mpm-tem { color: var(--cor-texto-principal); }
-            .mpm-graf { position: relative; height: 150px; margin: 14px -16px 0; touch-action: pan-y; cursor: crosshair; }
-            .mpm-svg { display: block; width: 100%; height: 100%; }
             .mpm-cursor { stroke: var(--cor-texto-principal); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0; }
-            .mpm-graf.ativo .mpm-cursor { opacity: 0.6; }
             .mpm-ponto {
                 position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 99px;
                 background: var(--cor-primaria); border: 3px solid var(--cor-branco); box-shadow: 0 1px 4px rgba(16, 30, 19, 0.25);
                 pointer-events: none;
             }
-            .mpm-periodos { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
-            .mpm-periodos button {
-                flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
-                font: 700 13px 'Figtree', sans-serif; color: var(--cor-texto-mutado);
-            }
-            .mpm-periodos button[aria-pressed="true"] { background: var(--cor-bg-primaria); color: var(--tinta-verde); }
-            .mpm-comp { margin-top: 22px; display: flex; flex-direction: column; gap: 12px; }
-            .mpm-comp .mc-barra { height: 14px; gap: 3px; }
             .mpm-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
             .mpm-chip {
                 display: flex; align-items: flex-start; gap: 8px; min-height: 58px; padding: 10px 12px; box-sizing: border-box;
@@ -14168,30 +14195,134 @@
             .mpw-aviso { margin: 10px 0 0; font-size: 12.5px; color: var(--cor-texto-mutado); }
             .mpw-pilha > .mpw-extrato { margin: 0 12px 12px; }
 
-            /* Por que mudou, fôlego, dívida na composição, gerenciar contas */
-            .mpm-chip-divida .mpm-chip-txt b { color: var(--cor-erro); }
-            .mpm-cab-acoes { display: inline-flex; align-items: center; gap: 8px; }
+            /* Olho e "Gerenciar contas" */
             .mpm-olho { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--cor-borda); background: var(--cor-branco); color: var(--cor-texto-secundario); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
-            .mpm-comp-card { padding: 12px 16px 4px; }
-            .mpm-comp-card .mc-barra { margin: 0 0 6px; }
-            .mpm-lista { display: flex !important; flex-direction: column; gap: 0 !important; }
-            .mpm-lista .mpm-lin { display: grid !important; grid-template-columns: 10px minmax(0, 1fr) 14px; align-items: center; gap: 10px; min-height: 48px; width: 100%; padding: 0 !important; border: 0 !important; border-top: 1px solid var(--cor-borda) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; text-align: left; }
-            .mpm-lista .mpm-lin:first-child { border-top: 0 !important; }
-            .mpm-lista .mpm-chip-txt { flex-direction: row !important; justify-content: space-between; align-items: center; }
-            .mpm-lista .mpm-chip-txt small { font-size: 14px !important; color: var(--cor-texto-principal) !important; font-weight: 500 !important; }
-            .mpm-lista .mpm-chip-txt b { font-size: 14px !important; }
-            .mpm-lista .mpm-lin > i { color: var(--cor-texto-mutado); transition: transform .15s; }
-            .mpm-lista .mpm-lin[aria-expanded="true"] > i { transform: rotate(180deg); }
-            .mpm-lista .mpm-lin[aria-expanded="true"] .mpm-chip-txt small { font-weight: 700 !important; }
-            /* Detalhe aberto dentro da linha: sem o título do bloco (a linha
-               já diz o que é), com as ações dele à direita. */
-            .mpm-slot { padding: 2px 0 14px; }
-            .mpm-slot > .mob-pat { margin: 0 !important; padding: 0 !important; }
-            .mpm-slot > .mob-pat + .mob-pat:not(:empty) { margin-top: 10px !important; }
-            .mpm-slot .mi-tit-linha > .mi-h2 { display: none; }
-            .mpm-slot .mi-tit-linha { justify-content: flex-end; margin: 0 0 8px; min-height: 0; }
-            .mpm-slot .mi-tit-linha:empty { display: none; }
-            .mpm-mudou-sub { margin: -4px 0 8px; }
+            /* Meu patrimônio numa tela (Dez/2026): a resposta, do que ele é
+               feito e três perguntas; o detalhe abre em folhas (mobPatMudou,
+               mobPatDeve, mobPatReserva, mobPatAno, mobPatAbrirParte). Os
+               blocos de bancos, classes, contas e bens só aparecem dentro da
+               folha da parte que os abre. */
+            #meu_patrimonio > #mpMobCarteiras, #meu_patrimonio > #mpMobClasses,
+            #meu_patrimonio > #mpMobProventos, #meu_patrimonio > #mpMobContas,
+            #meu_patrimonio > #mpMobBens { display: none !important; }
+            #mpMob.mob-pat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+            .mpp-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: -8px; }
+            .mpp-quando { margin: 0; font-size: 14px; color: var(--cor-texto-secundario); }
+            .mpp-av { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 14px; background: var(--cor-bg-amber); border: 1px solid var(--cor-borda-amber); }
+            .mpp-av > i { color: var(--tinta-ambar); font-size: 20px; flex: none; }
+            .mpp-av > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+            .mpp-av b { font-size: 14.5px; color: var(--cor-texto-principal); }
+            .mpp-av small { font-size: 13px; line-height: 1.35; color: var(--cor-texto-secundario); }
+            .mpp-av .ln-bt { min-height: 40px; padding: 0 12px; flex: none; }
+            .mi-card.mpp-resp { padding: 14px 16px 16px; }
+            .mpp-frase { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.3; color: var(--cor-texto-principal); }
+            .mpp-valor { font-family: 'DM Mono', monospace; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
+            .mpp-conta { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--cor-texto-secundario); }
+            .mpp-conta b, .mpp-mudou-lin b, .mpp-mudou-frase b, .mpp-mes b, .mpp-nota b, .mf-txt b.valor-mascarado { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); }
+            .mpp-mudou { display: block; width: 100%; margin-top: 10px; padding: 0; border: 0; background: none; font: inherit; color: var(--cor-texto-principal); text-align: left; cursor: pointer; }
+            .mpp-mudou-lin { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14.5px; }
+            .mpp-link { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--tinta-verde); white-space: nowrap; }
+            .mpp-mini { position: relative; display: block; height: 64px; margin-top: 6px; }
+            .mpp-mini svg { display: block; width: 100%; height: 100%; }
+            .mpp-area { fill: color-mix(in srgb, var(--cor-primaria) 13%, transparent); }
+            .mpp-linha { fill: none; stroke: var(--cor-primaria); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+            .mpp-mini-ponto { position: absolute; width: 9px; height: 9px; margin: -6px 0 0 -6px; border-radius: 99px; background: var(--cor-branco); border: 3px solid var(--cor-primaria); }
+            .mpp-mini-eixo { display: flex; justify-content: space-between; margin-top: 2px; font-size: 12px; color: var(--cor-texto-mutado); }
+            .mc-barra.mpp-barra { height: 10px; gap: 2px; margin: 12px 0 0; }
+            .mpp-tiles { display: grid; grid-template-columns: repeat(var(--mpp-n, 3), minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+            .mpp-tile {
+                min-height: 58px; padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; box-sizing: border-box;
+                border: 1px solid var(--cor-borda); border-radius: 12px; background: var(--cor-branco);
+                font: inherit; text-align: left; color: var(--cor-texto-principal); cursor: pointer;
+            }
+            .mpp-tile-nm { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--cor-texto-secundario); white-space: nowrap; }
+            .mpp-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+            .mpp-tile b { font-family: 'DM Mono', monospace; font-size: 14.5px; font-weight: 500; white-space: nowrap; }
+            .mi-card.mpp-qs { padding: 0; overflow: hidden; }
+            .mpp-q, .mpp-lin {
+                display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+                min-height: 62px; padding: 8px 12px 8px 16px; border: 0; border-top: 1px solid var(--cor-borda); background: none;
+                font: inherit; text-align: left; color: var(--cor-texto-principal); cursor: pointer;
+            }
+            .mpp-q:first-child, .mpp-lista > .mpp-lin:first-child { border-top: 0; }
+            .mpp-q-txt, .mpp-lin-nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+            .mpp-q-txt b { font-size: 15.5px; font-weight: 700; }
+            .mpp-lin-nm b { font-size: 15px; font-weight: 700; }
+            .mpp-q-txt small, .mpp-lin-nm small { font-size: 13px; line-height: 1.35; color: var(--cor-texto-secundario); }
+            .mpp-q-vl, .mpp-lin-vl { font-family: 'DM Mono', monospace; font-size: 15px; white-space: nowrap; }
+            .mpp-q > i, .mpp-lin > i { color: var(--cor-texto-mutado); }
+            .mpp-amb { color: var(--tinta-ambar); font-weight: 600; }
+            .mpp-mudou-lin b.pos, .mpp-mes b.pos, .mpp-degrau b.pos, .mpp-kv b.pos { color: var(--tinta-verde); }
+            .mpp-mudou-lin b.neg, .mpp-mes b.neg, .mpp-degrau b.neg, .mpp-kv b.neg,
+            .mpp-valor.neg, .mpp-tile b.neg, .mpp-q-vl.neg { color: var(--tinta-vermelho); }
+            .mpp-kv b.gua { color: var(--tinta-azul); }
+
+            /* As folhas do patrimônio */
+            #mobFolha.mpp-baixa { z-index: 9991; }
+            .mf-cab.mpp-fcab { position: relative; padding-right: 40px; }
+            .mpp-x { position: absolute; top: -8px; right: -12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--cor-texto-secundario); font-size: 20px; cursor: pointer; }
+            .pg-seg.mpp-seg { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+            .mf-txt.mpp-mudou-frase { margin: -4px 0 0; }
+            .mpp-leitura { margin: 0 0 4px; min-height: 20px; font-size: 13.5px; color: var(--cor-texto-secundario); }
+            .mpp-leitura b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); }
+            .mpp-leitura .mpm-delta { display: inline; margin: 0 0 0 4px; font-size: 13px; }
+            .mpp-graf { position: relative; touch-action: pan-y; cursor: crosshair; }
+            .mpp-svg { display: block; width: 100%; height: auto; overflow: visible; }
+            .mpp-grade { stroke: var(--cor-borda); stroke-width: 1; }
+            .mpp-eixo-txt { fill: var(--cor-texto-mutado); font: 500 11.5px 'DM Mono', monospace; }
+            .mpp-graf.ativo .mpm-cursor { opacity: 0.6; }
+            .mpp-escada { display: flex; flex-direction: column; }
+            .mpp-degrau { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 40px; border-top: 1px solid var(--cor-borda); font-size: 15px; }
+            .mpp-degrau:first-child { border-top: 0; }
+            .mpp-degrau.forte { border-top: 2px solid var(--cor-texto-principal); font-weight: 700; }
+            .mpp-degrau-s { font-family: 'DM Mono', monospace; text-align: center; color: var(--cor-texto-mutado); }
+            .mpp-degrau b { font-family: 'DM Mono', monospace; font-weight: 500; white-space: nowrap; }
+            .mpp-mes { padding: 12px 14px 6px; border-radius: 14px; background: var(--cor-fundo); }
+            .mpp-mes p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--cor-texto-secundario); }
+            .mpp-mes .mi-link { min-height: 40px; }
+            .mpp-lista { display: flex; flex-direction: column; margin: 0 -20px; }
+            .mpp-lista .mpp-lin { padding: 8px 20px; min-height: 60px; }
+            .mpp-lista > .ln-bt { margin: 0 20px 12px; }
+            .mpp-bt-larga { min-height: 46px; }
+            .mpp-sug { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--cor-bg-amber); border: 1px solid var(--cor-borda-amber); }
+            .mpp-sug p { margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--cor-texto-principal); }
+            .mpp-sug p b { color: var(--tinta-ambar); }
+            .mpp-vals { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+            .mpp-vals button {
+                min-height: 44px; padding: 0 4px; border-radius: 12px; border: 1.5px solid var(--cor-borda2); background: var(--cor-branco);
+                font: 700 14px 'Figtree', sans-serif; color: var(--cor-texto-secundario); white-space: nowrap; cursor: pointer;
+            }
+            .mpp-vals button[aria-pressed="true"] { background: var(--cor-primaria-hover); border-color: transparent; color: #fff; }
+            body.dark .mpp-vals button[aria-pressed="true"] { color: #052e1a; }
+            .mpp-carro-res { display: flex; flex-direction: column; gap: 10px; }
+            .mpp-carro-res .mf-txt, .mpp-carro-res .mpp-nota { margin: 0; }
+            .mpp-res { padding: 2px 14px; border-radius: 14px; background: var(--cor-bg-primaria); border: 1px solid var(--cor-borda-primaria); }
+            .mpp-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-height: 40px; padding: 9px 0; box-sizing: border-box; border-top: 1px solid color-mix(in srgb, var(--cor-borda-primaria) 60%, transparent); font-size: 14.5px; }
+            .mpp-kv:first-child { border-top: 0; }
+            .mpp-kv > span:first-child { color: var(--cor-texto-secundario); }
+            .mpp-kv > span:last-child { text-align: right; }
+            .mpp-kv b { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-texto-principal); white-space: nowrap; }
+            .mpp-nota { margin: 0; font-size: 13px; line-height: 1.45; color: var(--cor-texto-mutado); }
+            .mpp-grande { margin: -6px 0 0; font-size: 16px; line-height: 1.45; color: var(--cor-texto-principal); }
+            .mpp-medidor { height: 12px; border-radius: 6px; background: var(--cor-borda); overflow: hidden; }
+            .mpp-medidor > span { display: block; height: 100%; border-radius: 6px; background: var(--cor-primaria); }
+            .mpp-medidor-eixo { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12.5px; color: var(--cor-texto-mutado); }
+            .mpp-h4 { margin: 0 0 -10px; font-size: 16px; font-weight: 700; }
+            .mpp-rv { display: flex; flex-direction: column; }
+            .mpp-rv-op { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 54px; border-top: 1px solid var(--cor-borda); cursor: pointer; }
+            .mpp-rv-op:first-child { border-top: 0; }
+            .mpp-rv-op input { width: 22px; height: 22px; margin: 0; accent-color: var(--cor-primaria); }
+            .mpp-rv-nm { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+            .mpp-rv-nm b { font-size: 15px; font-weight: 600; }
+            .mpp-rv-nm small { font-size: 13px; color: var(--cor-texto-secundario); }
+            .mpp-rv-vl { font-family: 'DM Mono', monospace; font-size: 15px; white-space: nowrap; }
+            /* Dentro da folha de uma parte, os blocos de sempre sem o título
+               (a folha já diz o que é) e com as ações deles à direita. */
+            .mpp-parte { display: flex; flex-direction: column; gap: 12px; }
+            .mpp-parte > .mob-pat { margin: 0 !important; }
+            .mpp-parte > .mob-pat:empty { display: none; }
+            .mpp-parte .mi-tit-linha > .mi-h2 { display: none; }
+            .mpp-parte .mi-tit-linha { justify-content: flex-end; margin: 0 0 8px; min-height: 0; }
             /* Início no canvas: "para onde foi" dentro do cartão, sem os anéis
                nem as histórias; Falta pagar em lista; Por categoria. */
             #controle #painelInsights.mob-com-stories { display: none !important; }
@@ -14231,21 +14362,6 @@
             .mpl-fatura-ic { width: 36px; height: 36px; border-radius: 11px; background: var(--cor-bg-erro, #fdecec); color: var(--cor-erro); display: grid; place-items: center; font-size: 17px; }
             .mpl-fatura small { display: block; font-size: 12px; color: var(--cor-texto-mutado); }
             .mpl-fatura b.neg { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--cor-erro); }
-            .mpm-mudou .mpd-periodos { display: inline-flex; gap: 2px; }
-            .mpm-mudou .mpd-periodos button { min-height: 32px; }
-            .mpm-mudou { margin-top: 22px; }
-            .mpm-mudou .mi-tit-linha { margin-bottom: 8px; align-items: baseline; }
-            .mpm-mudou-tot { font-size: 12.5px; color: var(--cor-texto-mutado); }
-            .mpm-mudou-lista { padding: 2px 16px; }
-            .mpm-mudou-lista > div { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--cor-borda); font-size: 14px; }
-            .mpm-mudou-lista > div:last-child { border-bottom: 0; }
-            .mpm-mudou b { font-family: 'DM Mono', monospace; font-weight: 500; }
-            .mpm-mudou b.pos { color: var(--tinta-verde); } .mpm-mudou b.neg { color: var(--cor-erro); }
-            .mpm-folego { display: flex; gap: 10px; overflow-x: auto; margin: 18px -16px 0; padding: 0 16px 4px; scrollbar-width: none; }
-            .mpm-fol { flex: 0 0 148px; background: var(--cor-branco); border: 1px solid var(--cor-borda); border-radius: 14px; padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; }
-            .mpm-fol small { font-size: 12px; color: var(--cor-texto-secundario); font-weight: 600; }
-            .mpm-fol b { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 17px; }
-            .mpm-fol span { font-size: 11.5px; color: var(--cor-texto-mutado); }
             .mpm-gerenciar > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; font-size: 14px; color: var(--cor-texto-secundario); }
             .mpm-gerenciar > summary::-webkit-details-marker { display: none; }
             .mpm-gerenciar[open] > summary { margin-bottom: 8px; }
@@ -17794,10 +17910,10 @@
                 </div>
             </div>
 
-            <!-- No celular (appliquei-mobile.js, mobRenderPatrimonio): o total,
-                 a linha do tempo, do que ele é feito, as instituições e as
-                 classes de investimento. Os blocos de gestão abaixo (contas,
-                 bens) são os mesmos do desktop. -->
+            <!-- No celular (appliquei-mobile.js, mobRenderPatrimonio): uma tela
+                 só — o patrimônio numa frase, do que ele é feito e três
+                 perguntas (O que você deve? Aguenta um imprevisto? E daqui a
+                 um ano?). O detalhe abre em folhas. -->
             <div id="mpMob" class="mob-inicio mob-pat"></div>
 
             <!-- Web: o número principal é o patrimônio LÍQUIDO (o que tem menos
@@ -17834,9 +17950,9 @@
             <div id="mpMobContas" class="mob-inicio mob-pat"></div>
             <div id="mpMobBens" class="mob-inicio mob-pat"></div>
             <!-- Marca o lugar de origem dos cinco blocos acima. No celular eles
-                 vão para dentro da linha do balanço que os abre
-                 (_mobPatEncaixarBlocos) e voltam para cá antes de cada
-                 redesenho do topo. -->
+                 só aparecem dentro da folha de Em conta, Investido ou Bens
+                 (mobPatAbrirParte) e voltam para cá quando a folha fecha
+                 (_mobPatGuardarBlocos). -->
             <span id="mpMobFim" hidden></span>
 
             <!-- Onde está o dinheiro: cada banco/corretora UMA vez, com caixa,
@@ -18956,7 +19072,7 @@
     <script src="/web/appliquei-desempenho.js?v=fase4"></script>
     <script src="/web/appliquei-ir.js?v=fase4"></script>
     <script src="/web/appliquei-insights.js?v=insights-1"></script>
-    <script src="/web/appliquei-aba-controle-financeiro.js?v=inicio-paginas-2"></script>
+    <script src="/web/appliquei-aba-controle-financeiro.js?v=patrimonio-curto-1"></script>
     <script src="/web/appliquei-projecao-caixa.js?v=projecao-caixa-1"></script>
     <script src="/web/appliquei-faturas.js?v=fatura-excluir-1"></script>
     <script src="/web/appliquei-categorias-palavras.js?v=importar-fatura-6"></script>
@@ -18969,25 +19085,25 @@
     <script src="/web/appliquei-applicash.js?v=onda3b"></script>
     <script src="/web/appliquei-duvidas.js?v=termos-1"></script>
     <script src="/web/appliquei-disclaimer.js?v=disclaimer-1"></script>
-    <script src="/web/appliquei-bens.js?v=listas-mob"></script>
-    <script src="/web/appliquei-patrimonio.js?v=conferir-saldo-1"></script>
+    <script src="/web/appliquei-bens.js?v=patrimonio-curto-1"></script>
+    <script src="/web/appliquei-patrimonio.js?v=patrimonio-curto-1"></script>
     <script src="/web/appliquei-conferir-saldo.js?v=conferir-saldo-1"></script>
     <!-- O material vem ANTES do renderizador: jornada.js lê JORNADA_CONTEUDO. -->
     <script src="/web/appliquei-jornada-conteudo.js?v=material-1"></script>
     <script src="/web/appliquei-jornada.js?v=material-1"></script>
-    <script src="/web/appliquei-sonhos.js?v=conquista-no-card"></script>
+    <script src="/web/appliquei-sonhos.js?v=patrimonio-curto-1"></script>
     <!-- Guia de primeiros passos. POR ÚLTIMO: lê contas, transacoes,
          historicoCompras, bens e sonhos para saber quais passos já estão
          feitos — todos declarados nos arquivos acima. -->
     <script src="/web/appliquei-primeiros-passos.js?v=boas-vindas-telegram"></script>
-    <script src="/web/appliquei-mobile.js?v=inicio-paginas-1"></script>
+    <script src="/web/appliquei-mobile.js?v=patrimonio-curto-1"></script>
     <script src="/web/appliquei-termos.js?v=termos-1"></script>
     <script src="/web/appliquei-excluir-conta.js?v=excluir-1"></script>
     <script src="/web/appliquei-privacidade.js?v=termos-1"></script>
     <!-- Lançamentos pelo Telegram. Depois de controle-financeiro (criarLancamentos)
          e contas (salvarContas). -->
     <script src="/web/appliquei-telegram.js?v=boas-vindas-telegram"></script>
-    <script src="/web/appliquei-inicio-linha.js?v=inicio-paginas-2"></script>
-    <script src="/web/appliquei-inicio-paginas.js?v=inicio-paginas-2"></script>
+    <script src="/web/appliquei-inicio-linha.js?v=patrimonio-curto-1"></script>
+    <script src="/web/appliquei-inicio-paginas.js?v=patrimonio-curto-1"></script>
 </body>
 </html>

@@ -187,9 +187,12 @@ test('o filtro por tipo e o por categoria se somam', () => {
   assert.match(CF, /data-ext-tipo="\$\{tipoFiltro\}"/);
   assert.match(
     CF,
-    /extratoTipoBate\(extratoTipoAtivo, el\.dataset\.extTipo\) &&\s*\(!extratoCategoriaAtiva \|\| el\.dataset\.extCat === extratoCategoriaAtiva\)/s,
-    'os dois filtros precisam valer ao mesmo tempo'
+    /extratoTipoBate\(extratoTipoAtivo, el\.dataset\.extTipo\) &&\s*\(!extratoFixoAtivo \|\| el\.dataset\.extFixo === extratoFixoAtivo\) &&\s*\(!extratoCategoriaAtiva \|\| el\.dataset\.extCat === extratoCategoriaAtiva\)/s,
+    'tipo, fixo/variável e categoria precisam valer ao mesmo tempo'
   );
+  // Fixo e variável só existem para despesa e cartão (a conta do mês).
+  assert.match(CF, /data-ext-fixo=/);
+  assert.match(CF, /qual === 'fixo'/);
   // O tipo simples continua exato; "saida" e "guarda" (os quadrinhos do
   // celular) juntam dois tipos cada.
   const corpo = CF.match(/function extratoTipoBate\(ativo, tipo\) \{[\s\S]*?\n\}/)[0];

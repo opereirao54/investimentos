@@ -98,6 +98,18 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   linha do mês) e voltam durante a busca; fatura com mais de 5 compras
   mostra 4 e "Mais N compras"; "Não uso mais" numa assinatura só a tira do
   aviso (o app não cancela).
+- Meu patrimônio no celular numa tela só (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: a reserva conta, por padrão, o saldo em
+  conta e a classe Reserva de Emergência; Renda Fixa, Ações e FIIs e
+  Previdência entram se o usuário marcar (a escolha fica no aparelho e vale
+  também no computador, em "O que conta como reserva?"). Sem o seletor
+  Líquido/Bruto no celular: a frase mostra os dois. "Lançar como conta fixa"
+  cria uma despesa fixa por parcela que falta, do mês que vem até a última,
+  no dia e na conta escolhidos, com Desfazer. "E daqui a um ano?" mostra só
+  sobra, guardado e dívida, sem rendimento nem patrimônio futuro. A queda de
+  dezembro no gráfico (−R$ 5.759 no demo) não é erro: o último ponto é hoje,
+  dia 13, com aluguel, mercado e fatura pagos e o salário (dias 15 e 30) por
+  entrar; a folha "Por que mudou?" agora diz isso.
 - Vercel: fica no Hobby, um ambiente só, por enquanto (26/10/2026). Revisitar
   quando a receita justificar: os termos do Hobby são para uso não comercial,
   e o Pro tira o teto de 12 funções e dá o Spend Management.
@@ -126,6 +138,22 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Meu patrimônio no
+  celular numa tela só, sem rolar: "Seu patrimônio é de R$ X. São R$ bruto
+  menos R$ dívidas", a variação com "Por que mudou?", o gráfico pequeno, a
+  barra e os quadrinhos Em conta / Investido / Bens (cada um abre o detalhe
+  numa folha, com Transferir, nova conta, novo bem, carteiras e proventos), e
+  três perguntas: **O que você deve?** (dívidas, "E se eu adiantar?" com
+  Registrar e aviso quando a parcela do financiamento não está nos
+  lançamentos, com "Lançar como conta fixa"), **Aguenta um imprevisto?**
+  (meses de reserva, o que conta como reserva e "Guardar como sonho") e
+  **E daqui a um ano?** (sobra, guardado e a dívida que cai). Em
+  Lançamentos, "A conta do mês" (o que entrou menos contas fixas, dia a
+  dia, cartão, investimentos e sonhos, com fixo/variável como filtro) e o
+  link Lançamentos no topo do Início. Corrigido: o cadastro e o aporte de
+  sonho abertos fora de Meus sonhos (do Início ou do Patrimônio) ficavam
+  invisíveis.
 
 - 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — As três páginas do
   Início no celular (`web/appliquei-inicio-paginas.js`), cada uma respondendo

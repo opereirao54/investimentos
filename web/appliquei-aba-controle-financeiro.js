@@ -6545,9 +6545,17 @@ function atualizarTelaControle() {
       // o nome de banco digitado nos lançamentos antigos.
       const origem = extratoOrigemDe(t);
       if (!origensDoMes.has(origem.chave)) origensDoMes.set(origem.chave, origem.rotulo);
+      // Fixo (conta fixa, parcela, assinatura) ou variável, com a mesma regra
+      // de "Contas fixas" em Para onde foi; e o aporte feito direto na
+      // corretora, que não saiu do caixa e não entra no "guardou" do mês.
+      const fixoAttr =
+        tipoFiltro === 'despesa' || tipoFiltro === 'cartao'
+          ? ` data-ext-fixo="${lancamentoComprometido(t) ? 'fixo' : 'variavel'}"`
+          : '';
+      const externoAttr = cfEhAporteExterno(t) ? ' data-ext-externo="1"' : '';
 
       let itemHtml = `
-            <div class="extrato-item" data-ext-tipo="${tipoFiltro}" data-ext-cat="${catFiltro.replace(/"/g, '&quot;')}" data-ext-origem="${origem.chave.replace(/"/g, '&quot;')}" data-ext-busca="${extratoNormalizarBusca(t.descricao).replace(/"/g, '&quot;')}" data-ext-valor="${(tipoFiltro === 'receita' ? 1 : -1) * (Number(t.valor) || 0)}" data-ext-desc="${(typeof insightsNormalizarDescricao === 'function' ? insightsNormalizarDescricao(t.descricao) : '').replace(/"/g, '&quot;')}">
+            <div class="extrato-item" data-ext-tipo="${tipoFiltro}"${fixoAttr}${externoAttr} data-ext-cat="${catFiltro.replace(/"/g, '&quot;')}" data-ext-origem="${origem.chave.replace(/"/g, '&quot;')}" data-ext-busca="${extratoNormalizarBusca(t.descricao).replace(/"/g, '&quot;')}" data-ext-valor="${(tipoFiltro === 'receita' ? 1 : -1) * (Number(t.valor) || 0)}" data-ext-desc="${(typeof insightsNormalizarDescricao === 'function' ? insightsNormalizarDescricao(t.descricao) : '').replace(/"/g, '&quot;')}">
                 <span class="ext-ico" aria-hidden="true"><i class="ph ${ICONE_TIPO_EXTRATO[tipoFiltro] || 'ph-circle'}"></i></span>
                 <div class="ext-corpo">
                     <span class="desc">${t.descricao}${iconFixo}${iconFixoCartao}${iconObs}</span>
@@ -7108,6 +7116,9 @@ function atualizarTelaControle() {
 // se não existir, volta para "Todas" em vez de mostrar uma lista vazia.
 var extratoCategoriaAtiva = '';
 var extratoTipoAtivo = 'todos';
+// Fixo ou variável (só despesas e cartão): a conta do mês, no celular, filtra
+// "do que saiu, o que vem todo mês" e "o que dá para mexer". '' = os dois.
+var extratoFixoAtivo = '';
 
 // Os VALORES dos chips seguem a aba de cima (e a conta escolhida): em
 // "Saídas" eles somam só saídas. Antes somavam o mês inteiro, e "Todas" virava
@@ -7561,6 +7572,7 @@ function aplicarFiltrosExtrato() {
     if (el.classList.contains('ext-fatura-linha')) return;
     const bate =
       extratoTipoBate(extratoTipoAtivo, el.dataset.extTipo) &&
+      (!extratoFixoAtivo || el.dataset.extFixo === extratoFixoAtivo) &&
       (!extratoCategoriaAtiva || el.dataset.extCat === extratoCategoriaAtiva) &&
       (!extratoOrigemAtiva || el.dataset.extOrigem === extratoOrigemAtiva) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca));
@@ -7615,6 +7627,7 @@ function aplicarFiltrosExtrato() {
   if (rodape) {
     const filtrando =
       (extratoTipoAtivo && extratoTipoAtivo !== 'todos') ||
+      !!extratoFixoAtivo ||
       !!extratoCategoriaAtiva ||
       !!extratoOrigemAtiva ||
       !!extratoBusca;
@@ -7770,6 +7783,7 @@ function renderizarFiltrosAtivosExtrato() {
   const chips = [];
   const tipoRot = _extTipoEtiqueta(extratoTipoAtivo);
   if (tipoRot) chips.push(['tipo', tipoRot]);
+  if (extratoFixoAtivo) chips.push(['fixo', extratoFixoAtivo === 'fixo' ? 'Fixo' : 'Variável']);
   if (extratoOrdem !== 'recentes') chips.push(['ordem', _extRotuloOrdem(extratoOrdem)]);
   if (extratoOrigemAtiva) {
     chips.push(['origem', extratoOrigensDoMes.get(extratoOrigemAtiva) || 'Conta']);
@@ -7802,6 +7816,10 @@ function tirarFiltroExtrato(qual) {
     _extSincronizarAbasTipo();
     return aplicarFiltrosExtrato();
   }
+  if (qual === 'fixo') {
+    extratoFixoAtivo = '';
+    return aplicarFiltrosExtrato();
+  }
   if (qual === 'ordem') return mudarOrdemExtrato('recentes');
   if (qual === 'origem') {
     extratoOrigemAtiva = '';
@@ -7817,6 +7835,7 @@ function limparFiltrosExtrato() {
     extratoTipoAtivo = 'todos';
     _extSincronizarAbasTipo();
   }
+  extratoFixoAtivo = '';
   extratoOrigemAtiva = '';
   const sel = document.getElementById('extratoOrigem');
   if (sel) sel.value = '';
@@ -7832,6 +7851,7 @@ function _extItensComRascunho(r, ignorar) {
   return Array.from(lista.querySelectorAll('.extrato-item:not(.ext-fatura-linha)')).filter(
     (el) =>
       extratoTipoBate(r.tipo || extratoTipoAtivo, el.dataset.extTipo) &&
+      (!extratoFixoAtivo || el.dataset.extFixo === extratoFixoAtivo) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca)) &&
       (ignorar === 'origem' || !r.origem || el.dataset.extOrigem === r.origem) &&
       (ignorar === 'categoria' || !r.categoria || el.dataset.extCat === r.categoria)

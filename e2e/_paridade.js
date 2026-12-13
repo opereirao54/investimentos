@@ -66,13 +66,27 @@ const ESTADOS_MOB = {
     'mobStoryFechar(); mudarMesVisao(1)',
     'irParaMesAtual()',
   ],
-  // Os cartões de banco/corretora abrem com as ações (Transferir, Extrato, Editar).
+  // Meu patrimônio no celular é uma tela só: a resposta, as três partes e
+  // três perguntas. Cada parte e cada pergunta abre numa folha.
   meu_patrimonio: [
+    // Em conta: bancos e corretoras (Transferir, Extrato, Editar) e as contas.
+    "mobPatAbrirParte('conta')",
     'mobPatAbrirCarteira(0)',
     'mpToggleExtrato(0)',
-    // Contas e bens abrem as ações ao toque na linha.
     "contas.length && mobListaAbrir('conta', String(contas[0].id))",
+    // Investido: classes e proventos. Bens: os bens e as dívidas.
+    "mobPatAbrirParte('inv')",
+    "mobPatAbrirParte('bens')",
     "bens.length && mobListaAbrir('bem', String(bens[0].id))",
+    // Por que mudou? (o período do gráfico), O que você deve?, E se eu
+    // adiantar?, Aguenta um imprevisto? (o que conta como reserva) e E daqui
+    // a um ano?
+    'mobPatMudou()',
+    'mobPatDeve()',
+    'mobPatCarro()',
+    'mobPatReserva()',
+    'mobPatAno()',
+    'mobFolhaFechar()',
   ],
   // O questionário mostra uma pergunta por vez; o plano abre item a item.
   carteira: [
@@ -131,7 +145,7 @@ const EQUIVALENTES = {
   'fn:ctlFaltaPagarAbrir':
     '"Pagar" no Falta pagar do web abre o valor e o dia na própria linha; no celular o "Pagar" do Início abre a folha com os mesmos dois campos (mobBaixarConta → mobConfirmarBaixa → confirmarPagamento)',
   'fn:mpWebDetalhe':
-    'linha do balanço no web abre o detalhe dela ao lado (bancos, classes ou bens); no celular a mesma linha de "Do que ele é feito" abre o bloco correspondente ali mesmo (mobPatAbrirParte)',
+    'linha do balanço no web abre o detalhe dela ao lado (bancos, classes ou bens); no celular os quadrinhos Em conta / Investido / Bens abrem o mesmo detalhe numa folha (mobPatAbrirParte)',
   'fn:mpdMenuInstituicao':
     'menu ⋯ de cada instituição no web; no celular tocar na linha da instituição abre as mesmas ações (mobPatAbrirCarteira)',
   'fn:ctrlDreSelecionar':
@@ -139,9 +153,11 @@ const EQUIVALENTES = {
   'fn:projAbrirMes':
     'barra do "Entra e sai" no web leva ao mês; no celular o bloco saiu (cada mês da lista já traz a barrinha) e o mesmo mês abre ao tocar nele em "Mês a mês" (mobDreIrPara); o "Ver <mês>" do alerta de mês negativo segue chamando projAbrirMes',
   'fn:mpWebAlternarLiquido':
-    'Líquido/Bruto do Patrimônio no web; no celular é o mesmo seletor no topo da foto (mobPatAlternarLiquido)',
+    'Líquido/Bruto do Patrimônio no web; no celular não há seletor: a frase do topo mostra os dois ("Seu patrimônio é de <líquido>. São <bruto> menos <dívidas>")',
   'fn:mpWebPeriodo':
-    'período do gráfico do Patrimônio no web (1M…Tudo); no celular são os mesmos botões abaixo do gráfico (mobPatPeriodo)',
+    'período do gráfico do Patrimônio no web (1M…Tudo); no celular é o seletor Este mês / 12 meses / Tudo da folha "Por que mudou?" (mobPatMudou → mobPatPeriodo)',
+  'SUMMARY:O que conta como reserva?':
+    'no web a escolha do que conta como reserva fica recolhida em "Reserva cobre"; no celular a folha "Aguenta um imprevisto?" (mobPatReserva) já mostra as mesmas caixas abertas (mpReservaAlternar)',
   'fn:abrirPainelLancamento':
     'no celular o "Novo lançamento" largo sai do Controle; o "+" da barra inferior abre o menu de cadastro → Saída/Entrada/Cartão (cadastrarEm → abrirPainelLancamento, já no tipo)',
   'fn:abrirTransferenciaModal':
@@ -229,15 +245,6 @@ function abrirRecolhiveisNaPagina() {
   sec.querySelectorAll('details').forEach((d) => (d.open = true));
   sec.querySelectorAll('[data-aberto]').forEach((d) => (d.dataset.aberto = '1'));
   sec.querySelectorAll('.rich-expand').forEach((d) => d.classList.add('aberto'));
-  // Linhas do balanço do Patrimônio no celular: cada uma abre o seu detalhe
-  // (bancos, classes, bens) no lugar. Um clique por detalhe ainda fechado.
-  const vistos = new Set();
-  sec.querySelectorAll('[data-mpm-parte][aria-expanded="false"]').forEach((b) => {
-    const qual = b.getAttribute('data-mpm-parte');
-    if (vistos.has(qual)) return;
-    vistos.add(qual);
-    b.click();
-  });
 }
 
 /** Roda NA PÁGINA: troca de aba pelo botão da sidebar (o caminho real). */

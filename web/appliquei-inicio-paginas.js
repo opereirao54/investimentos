@@ -83,6 +83,7 @@ var PG_PARTES = [
 var PG_CHAVE_DIA = 'appliquei_prox_contar_dia';
 var PG_CHAVE_REPETIDO = 'appliquei_lanc_nao_repetido';
 var PG_CHAVE_ASSIN = 'appliquei_assin_nao_uso';
+var PG_CHAVE_CONTA = 'appliquei_lanc_conta_fechada';
 
 var _pg = {
   foi: null,
@@ -2513,6 +2514,9 @@ function pgLancRender(t) {
   var lista = document.getElementById('extratoUnificado');
   var nPrev = { contas: 0, entradas: 0 };
   var nFeitos = 0;
+  // A conta do mês soma o mês inteiro; o que vence depois de hoje vem
+  // marcado (prev) para a frase dizer quanto ainda vai entrar e sair.
+  var itensMes = [];
   if (lista) {
     lista.querySelectorAll('.ext-dia').forEach(function (g) {
       var prev = quando === 'agora' && g.dataset.extDia > hoje;
@@ -2524,28 +2528,18 @@ function pgLancRender(t) {
           if (el.dataset.extTipo === 'receita') nPrev.entradas++;
           else nPrev.contas++;
         } else nFeitos++;
+        itensMes.push({
+          tipo: el.dataset.extTipo,
+          valor: Math.abs(pgN(el.dataset.extValor)),
+          fixo: el.dataset.extFixo || '',
+          externo: el.dataset.extExterno === '1',
+          prev: prev,
+        });
       });
     });
     pgLancFaturasMais(lista);
   }
 
-  var tile = function (k, rot, v, cls) {
-    return (
-      '<button type="button" class="pg-tile ' +
-      cls +
-      '" aria-pressed="' +
-      (_pg.lancTipo === k) +
-      '" onclick="pgLancTile(\'' +
-      k +
-      '\')"><span>' +
-      rot +
-      '</span><b class="valor-mascarado">' +
-      pgEsc(v) +
-      '</b></button>'
-    );
-  };
-  var sai = pgN(t.despesas) + pgN(t.cartao);
-  var guarda = pgN(t.investido) + pgN(t.sonhos);
   var ultimoDia = new Date(ano, mes + 1, 0).getDate();
   var sub =
     quando === 'agora'
@@ -2589,12 +2583,7 @@ function pgLancRender(t) {
     '<div class="pg-lanc-cab"><span class="pg-sub">' +
     pgEsc(sub) +
     '</span><button type="button" class="mi-link" onclick="abrirFolhaFiltros()"><i class="ph ph-sliders-horizontal" aria-hidden="true"></i> Filtros</button></div>' +
-    '<div class="pg-tiles" role="group" aria-label="Filtrar por tipo">' +
-    // Sem sinal: o nome e a cor já dizem a direção, e o valor cabe inteiro.
-    tile('receita', 'Entra', pgRedondo(t.receitas), 'ent') +
-    tile('saida', 'Sai', pgRedondo(sai), 'sai') +
-    tile('guarda', 'Guarda', pgRedondo(guarda), 'gua') +
-    '</div>' +
+    pgContaHtml(pgContaSomar(itensMes), quando, mes, ultimoDia) +
     arrumar +
     previstos +
     '</div>' +
@@ -2633,10 +2622,15 @@ function pgLancTile(tipo) {
       _pg.lancTipo === 'todos' ? i === 0 : oc.indexOf("'" + _pg.lancTipo + "'") > -1
     );
   });
-  document.querySelectorAll('#mobExtResumo .pg-tile').forEach(function (b) {
-    var k = (b.getAttribute('onclick') || '').match(/'(\w+)'/);
-    b.setAttribute('aria-pressed', String(!!k && k[1] === _pg.lancTipo));
-  });
+  pgLancTilesSync();
+  if (typeof aplicarFiltrosExtrato === 'function') aplicarFiltrosExtrato();
+}
+
+/** Fixo ou variável: o segundo filtro da conta do mês (toque de novo tira). */
+function pgLancFixo(qual) {
+  if (typeof extratoFixoAtivo === 'undefined') return;
+  extratoFixoAtivo = extratoFixoAtivo === qual ? '' : qual;
+  pgLancTilesSync();
   if (typeof aplicarFiltrosExtrato === 'function') aplicarFiltrosExtrato();
 }
 
@@ -2644,10 +2638,291 @@ function pgLancTile(tipo) {
 function pgLancTilesSync() {
   if (typeof extratoTipoAtivo === 'undefined') return;
   _pg.lancTipo = extratoTipoAtivo || 'todos';
-  document.querySelectorAll('#mobExtResumo .pg-tile').forEach(function (b) {
-    var k = (b.getAttribute('onclick') || '').match(/'(\w+)'/);
-    b.setAttribute('aria-pressed', String(!!k && k[1] === _pg.lancTipo));
+  var fx = typeof extratoFixoAtivo !== 'undefined' ? extratoFixoAtivo : '';
+  // Com a conta filtrando, os dias que ainda vêm também aparecem: a lista
+  // precisa somar o valor da linha tocada.
+  var ctl = document.getElementById('controle');
+  if (ctl) ctl.classList.toggle('pg-filtrando', _pg.lancTipo !== 'todos' || !!fx);
+  document.querySelectorAll('#mobExtResumo [data-pg-tipo]').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-pg-tipo') === _pg.lancTipo));
   });
+  document.querySelectorAll('#mobExtResumo [data-pg-fixo]').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-pg-fixo') === fx));
+  });
+}
+
+// ---- A conta do mês ----
+
+/**
+ * Soma os lançamentos na ordem do dinheiro: entrou; saiu (despesas e cartão,
+ * cada um em fixo e variável); guardou (investimentos e sonhos); sobrou.
+ * O aporte feito direto na corretora não saiu do caixa: fica fora do guardou
+ * e do sobrou, como em calcularResumoMes. Pura.
+ * itens: [{ tipo, valor (positivo), fixo: 'fixo'|'variavel'|'', externo, prev }]
+ * prevEntra / prevSai: a parte que ainda vence (prev), para a frase.
+ */
+function pgContaSomar(itens) {
+  var d = {
+    entrou: 0,
+    desp: 0,
+    despFixo: 0,
+    cartao: 0,
+    cartaoFixo: 0,
+    inv: 0,
+    invExterno: 0,
+    sonhos: 0,
+    prevEntra: 0,
+    prevSai: 0,
+  };
+  (itens || []).forEach(function (it) {
+    if (!it) return;
+    var v = Math.abs(pgN(it.valor));
+    if (it.prev && !it.externo) {
+      if (it.tipo === 'receita') d.prevEntra += v;
+      else d.prevSai += v;
+    }
+    if (it.tipo === 'receita') d.entrou += v;
+    else if (it.tipo === 'despesa') {
+      d.desp += v;
+      if (it.fixo === 'fixo') d.despFixo += v;
+    } else if (it.tipo === 'cartao') {
+      d.cartao += v;
+      if (it.fixo === 'fixo') d.cartaoFixo += v;
+    } else if (it.tipo === 'sonho') d.sonhos += v;
+    else if (it.tipo === 'investimento') {
+      if (it.externo) d.invExterno += v;
+      else d.inv += v;
+    }
+  });
+  d.saiu = d.desp + d.cartao;
+  d.fixo = d.despFixo + d.cartaoFixo;
+  d.variavel = d.saiu - d.fixo;
+  d.guardou = d.inv + d.sonhos;
+  d.sobrou = d.entrou - d.saiu - d.guardou;
+  return d;
+}
+
+/** O sonho que mais pede por mês, quando nada foi guardado para sonhos. */
+function pgContaSonhoPede() {
+  var ativos = typeof _linSonhosAtivos === 'function' ? _linSonhosAtivos() : [];
+  var melhor = null;
+  ativos.forEach(function (s) {
+    var pede = typeof _linSonhoPede === 'function' ? _linSonhoPede(s) : 0;
+    if (pede > 0.005 && (!melhor || pede > melhor.pede)) melhor = { s: s, pede: pede };
+  });
+  return melhor;
+}
+
+function _pgContaPrazo(s) {
+  var f = s && s.dataFim ? String(s.dataFim) : '';
+  var m = f.match(/^(\d{4})-(\d{2})/);
+  if (!m) return '';
+  return ' até ' + PG_MESES[Number(m[2]) - 1].slice(0, 3).toLowerCase() + '/' + m[1].slice(2);
+}
+
+function pgContaHtml(d, quando, mes, ultimoDia) {
+  if (!d || d.entrou + d.saiu + d.guardou + d.invExterno < 0.005) return '';
+  // O mês que já fechou fala no passado; o de hoje e os próximos, no presente,
+  // porque somam também o que ainda vence até o fim do mês.
+  var passado = quando === 'passado';
+  var rot = passado
+    ? { e: 'Entrou', s: 'Saiu', g: 'Guardou', o: d.sobrou < 0 ? 'Faltou' : 'Sobrou' }
+    : { e: 'Entra', s: 'Sai', g: 'Guarda', o: d.sobrou < 0 ? 'Falta' : 'Sobra' };
+  var R = function (v) {
+    return '<b class="valor-mascarado">' + pgEsc(pgRedondo(v)) + '</b>';
+  };
+  var nomeMes = PG_MESES[mes] || '';
+  var frase =
+    (passado
+      ? 'Entrou ' + R(d.entrou) + ', saiu ' + R(d.saiu)
+      : 'Em ' + nomeMes.toLowerCase() + ' entram ' + R(d.entrou) + ', saem ' + R(d.saiu)) +
+    (d.guardou > 0.005
+      ? (passado ? ' e você guardou ' : ' e você guarda ') + R(d.guardou) + '. '
+      : '. ') +
+    '<strong>' +
+    (d.sobrou < 0
+      ? (passado ? 'Faltaram ' : 'Devem faltar ') + R(-d.sobrou)
+      : (passado ? 'Sobraram ' : 'Devem sobrar ') + R(d.sobrou)) +
+    '.</strong>';
+  if (quando === 'agora' && (d.prevEntra > 0.005 || d.prevSai > 0.005))
+    frase +=
+      '<small class="pg-cm-prev">Conta com ' +
+      [
+        d.prevEntra > 0.005 ? R(d.prevEntra) + ' que ainda vai entrar' : '',
+        d.prevSai > 0.005 ? R(d.prevSai) + ' que ainda vai sair' : '',
+      ]
+        .filter(Boolean)
+        .join(' e ') +
+      ' até o dia ' +
+      ultimoDia +
+      '.</small>';
+  var fechada = !!pgLer(PG_CHAVE_CONTA);
+  var cab =
+    '<div class="pg-cm-cab"><h2 class="ln-sec-tit" id="pgContaTit">A conta do mês</h2>' +
+    '<button type="button" class="mi-link" aria-expanded="' +
+    !fechada +
+    '" aria-controls="pgContaCorpo" onclick="pgContaAlternar()">' +
+    (fechada ? 'Abrir' : 'Recolher') +
+    ' <i class="ph ph-caret-' +
+    (fechada ? 'down' : 'up') +
+    '" aria-hidden="true"></i></button></div><p class="pg-sub pg-cm-frase">' +
+    frase +
+    '</p>';
+  if (fechada)
+    return '<section class="mi-card pg-cm" aria-labelledby="pgContaTit">' + cab + '</section>';
+
+  var sel = _pg.lancTipo;
+  var lin = function (k, nome, v, o) {
+    o = o || {};
+    return (
+      '<button type="button" class="pg-cm-lin' +
+      (o.filho ? ' fi' : '') +
+      '" data-pg-tipo="' +
+      k +
+      '" aria-pressed="' +
+      (sel === k) +
+      '" onclick="pgLancTile(\'' +
+      k +
+      '\')"><span class="pg-linha-nm">' +
+      nome +
+      (o.sub ? '<small>' + o.sub + '</small>' : '') +
+      '</span><b class="valor-mascarado ' +
+      (o.cls || '') +
+      '">' +
+      pgEsc((o.sinal || '') + pgMoeda(v)) +
+      '</b><i class="ph ph-caret-right" aria-hidden="true"></i>' +
+      (o.fv
+        ? '<small class="pg-cm-fv">fixo <b class="valor-mascarado">' +
+          pgEsc(pgMoeda(o.fv[0])) +
+          '</b> · variável <b class="valor-mascarado">' +
+          pgEsc(pgMoeda(o.fv[1])) +
+          '</b></small>'
+        : '') +
+      '</button>'
+    );
+  };
+  var linhas = lin('receita', rot.e, d.entrou, { cls: 'ent', sinal: '+' });
+  linhas += lin('saida', rot.s, d.saiu, { cls: 'sai', sinal: d.saiu > 0.005 ? '−' : '' });
+  if (d.desp > 0.005)
+    linhas += lin('despesa', 'Despesas', d.desp, {
+      filho: 1,
+      sub: 'pix, débito e boleto',
+      fv: [d.despFixo, d.desp - d.despFixo],
+    });
+  if (d.cartao > 0.005)
+    linhas += lin('cartao', 'Cartão', d.cartao, {
+      filho: 1,
+      sub: 'compras no cartão',
+      fv: [d.cartaoFixo, d.cartao - d.cartaoFixo],
+    });
+  linhas += lin('guarda', rot.g, d.guardou, { cls: 'gua' });
+  if (d.inv > 0.005 || d.invExterno > 0.005)
+    linhas += lin('investimento', 'Investimentos', d.inv, {
+      filho: 1,
+      sub:
+        d.invExterno > 0.005
+          ? 'mais ' + pgRedondo(d.invExterno) + ' direto na corretora'
+          : 'aportes do mês',
+    });
+  var pede = quando === 'agora' && d.sonhos < 0.005 ? pgContaSonhoPede() : null;
+  if (d.sonhos > 0.005 || pede)
+    linhas += lin('sonho', 'Sonhos', d.sonhos, {
+      filho: 1,
+      sub: d.sonhos > 0.005 ? 'guardado para sonhos' : 'nada guardado em ' + nomeMes.toLowerCase(),
+    });
+  if (pede)
+    linhas +=
+      '<div class="pg-cm-sonho"><span>' +
+      pgEsc(pede.s.nome || 'Seu sonho') +
+      ' pede <b class="valor-mascarado">' +
+      pgEsc(pgRedondo(pede.pede)) +
+      '</b> por mês' +
+      pgEsc(_pgContaPrazo(pede.s)) +
+      '.</span><button type="button" class="ln-bt o pg-cm-guardar" onclick="pgContaGuardarSonho(\'' +
+      pgEsc(String(pede.s.id)) +
+      "', " +
+      Math.round(pede.pede * 100) / 100 +
+      ')">Guardar</button></div>';
+  linhas +=
+    '<div class="pg-cm-lin tot"><span class="pg-linha-nm">' +
+    rot.o +
+    '</span><b class="valor-mascarado ' +
+    (d.sobrou < 0 ? 'neg' : 'ent') +
+    '">' +
+    pgEsc(pgMoeda(Math.abs(d.sobrou))) +
+    '</b><span></span></div>';
+
+  var fixo = '';
+  if (d.saiu > 0.005) {
+    var pf = Math.round((d.fixo / d.saiu) * 100);
+    var pv = 100 - pf;
+    var fx = typeof extratoFixoAtivo !== 'undefined' ? extratoFixoAtivo : '';
+    var bt = function (k, nome, p) {
+      return (
+        '<button type="button" class="ln-bt n pg-cm-fxbt ' +
+        k +
+        '" data-pg-fixo="' +
+        k +
+        '" aria-pressed="' +
+        (fx === k) +
+        '" onclick="pgLancFixo(\'' +
+        k +
+        '\')"><i aria-hidden="true"></i>' +
+        nome +
+        ' · ' +
+        p +
+        '%</button>'
+      );
+    };
+    fixo =
+      '<div class="pg-cm-fixo"><h3 class="pg-cm-h3">Quanto disso é fixo?</h3><p class="pg-sub">' +
+      (d.fixo < 0.005
+        ? 'Nada: tudo o que saiu varia, e é aí que dá para mexer.'
+        : d.variavel < 0.005
+          ? 'Tudo: ' + R(d.fixo) + ' vem todo mês.'
+          : (pf > 50 ? 'Mais da metade: ' : '') +
+            R(d.fixo) +
+            ' vem todo mês. Os outros ' +
+            R(d.variavel) +
+            ' variam, e é neles que dá para mexer.') +
+      '</p><div class="pg-cm-barra" role="img" aria-label="Fixo ' +
+      pf +
+      '%, variável ' +
+      pv +
+      '%"><span class="fixo" style="width:' +
+      pf +
+      '%"></span><span class="variavel" style="width:' +
+      pv +
+      '%"></span></div><div class="pg-bts">' +
+      bt('fixo', 'Fixo', pf) +
+      bt('variavel', 'Variável', pv) +
+      '</div></div>';
+  }
+  return (
+    '<section class="mi-card pg-cm" aria-labelledby="pgContaTit">' +
+    cab +
+    '<div id="pgContaCorpo" class="pg-cm-corpo" role="group" aria-label="Filtrar pela conta do mês">' +
+    linhas +
+    '</div>' +
+    fixo +
+    '</section>'
+  );
+}
+
+/** Recolher deixa a conta em uma frase; o app lembra a escolha. */
+function pgContaAlternar() {
+  pgGravar(PG_CHAVE_CONTA, !pgLer(PG_CHAVE_CONTA));
+  if (typeof atualizarTelaControle === 'function') atualizarTelaControle();
+}
+
+/** Guardar para o sonho: o aporte já vem com o que o sonho pede por mês. */
+function pgContaGuardarSonho(id, valor) {
+  if (typeof abrirAporteSonho !== 'function') return;
+  abrirAporteSonho(id);
+  var campo = document.getElementById('aportesonhoValor');
+  if (campo && valor > 0) {
+    campo.value = pgMoeda(valor).replace(/^R\$\s?/, '');
+  }
 }
 
 // ---- Para arrumar ----

@@ -556,7 +556,8 @@ function linHeroHtml(d) {
     '</p>' +
     posso +
     '<div class="ln-hero-links"><button type="button" class="mi-link" onclick="linIrPara(\'gastos\')">Para onde foi <i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
-    '<button type="button" class="mi-link" onclick="linIrPara(\'projecao\')">Próximos meses <i class="ph ph-caret-right" aria-hidden="true"></i></button></div>' +
+    '<button type="button" class="mi-link" onclick="linIrPara(\'projecao\')">Próximos meses <i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
+    '<button type="button" class="mi-link" onclick="linIrPara(\'extrato\')">Lançamentos <i class="ph ph-caret-right" aria-hidden="true"></i></button></div>' +
     '</section>'
   );
 }
