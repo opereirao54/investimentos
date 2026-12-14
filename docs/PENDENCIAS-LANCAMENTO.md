@@ -34,8 +34,11 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       de abrir para o público.
 - [ ] **Sentry do navegador**: `window.__APPLIQUEI_SENTRY_DSN__` está vazio no
       HTML (só o servidor reporta erro hoje).
-- [ ] **Termos v2026-10-26**: saiu a seção do Applicash; todos aceitam de
-      novo no próximo acesso. Entra na revisão jurídica abaixo.
+- [ ] **Termos v2026-12-14**: o arrependimento passou a ser pelo botão
+      Desistir do app, com prazo (23h59 de Brasília do 7º dia), como o
+      dinheiro volta em cada meio e os dias grátis preservados (a v2026-10-26
+      tinha tirado a seção do Applicash). Todos aceitam de novo no próximo
+      acesso. Entra na revisão jurídica abaixo.
 
 ## Jurídico (antes de divulgar)
 
@@ -183,6 +186,7 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   duplo devolve uma vez só. Sem endpoint novo (`/api/billing/cancel` com
   `op: 'arrependimento'`). Corrigido junto: depois de cancelar, Minha
   assinatura ainda mostrava "Renovação automática" e a próxima cobrança.
+  Termos de Uso v2026-12-14 apontam para o botão (todos aceitam de novo).
 
 - 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Carteira sugerida
   no celular numa tela só, sem rolar: "Onde colocar os R$ X de dezembro?"
