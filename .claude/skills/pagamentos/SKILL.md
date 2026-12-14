@@ -40,16 +40,18 @@ campo é bloqueado no deploy.
 
 ## As peças
 
-| Peça              | Onde                                    | Papel                                  |
-| ----------------- | --------------------------------------- | -------------------------------------- |
-| Simulador         | `test/_simulador-pagamentos.js`         | Mundo fiel ao Asaas + `verificar()`    |
-| Caça de furos     | `test/_sequencias-pagamentos.js`        | Sequências aleatórias + CUP01–CUP12    |
-| Ciclo             | `test/pagamentos-ciclo.test.js`         | Antecipação, trial, carência, estorno  |
-| Applicash         | `test/pagamentos-applicash.test.js`     | As duas pontas do cupom                |
-| Cupom promocional | `test/pagamentos-cupons.test.js`        | Prazo, limite, ciclos, fim do desconto |
-| Mock do gateway   | `scripts/lib/mock-billing.js`           | Firestore + Asaas em memória           |
-| Contabilidade     | `test/billing-credit-invariant.test.js` | Saldo × soma dos créditos              |
-| Rede de proteção  | `api/_lib/reconcile.js`                 | Varredura que corrige divergência      |
+| Peça                 | Onde                                     | Papel                                  |
+| -------------------- | ---------------------------------------- | -------------------------------------- |
+| Simulador            | `test/_simulador-pagamentos.js`          | Mundo fiel ao Asaas + `verificar()`    |
+| Caça de furos        | `test/_sequencias-pagamentos.js`         | Sequências aleatórias + CUP01–CUP12    |
+| Ciclo                | `test/pagamentos-ciclo.test.js`          | Antecipação, trial, carência, estorno  |
+| Applicash            | `test/pagamentos-applicash.test.js`      | As duas pontas do cupom                |
+| Cupom promocional    | `test/pagamentos-cupons.test.js`         | Prazo, limite, ciclos, fim do desconto |
+| Mock do gateway      | `scripts/lib/mock-billing.js`            | Firestore + Asaas em memória           |
+| Contabilidade        | `test/billing-credit-invariant.test.js`  | Saldo × soma dos créditos              |
+| Rede de proteção     | `api/_lib/reconcile.js`                  | Varredura que corrige divergência      |
+| Desistência 7 dias   | `api/_lib/arrependimento.js`             | Estorno integral e revoga a janela     |
+| Desistência (testes) | `test/pagamentos-arrependimento.test.js` | Prazo, boleto, falha, toque duplo      |
 
 ---
 
@@ -76,6 +78,10 @@ asaasState.strictUpdatePayment = true; // Asaas recusa o que recusaria
 
 **Um teste de pagamento com os knobs desligados está a testar um gateway
 imaginário.** Desligar algum é uma decisão consciente, com comentário.
+
+Para simular o Asaas recusando um estorno: `asaasState.failRefund = true`
+(todos) ou um `Set` de ids de cobrança. Boleto não aceita `/refund` (400) e
+precisa de `/bankSlip/refund`, como no Asaas.
 
 ---
 
@@ -121,17 +127,19 @@ O cruzamento que quase ninguém testa e onde os defeitos moram:
 
 Cada um é um erro que já aconteceu neste código, não uma hipótese.
 
-| Sinal      | O que significa                                                           |
-| ---------- | ------------------------------------------------------------------------- |
-| `PAG01`    | `paidUntil` andou para trás — alguém perdeu dias comprados                |
-| `PAG02`    | cobrança vencendo antes do fim do trial — cobrou por dia que já era dele  |
-| `PAG03/04` | o saldo Applicash desgarrou da soma dos documentos de crédito             |
-| `PAG05`    | crédito marcado como gasto sem ter abatido fatura nenhuma                 |
-| `PAG06`    | cobrança negativa, acima do preço de tabela, ou abaixo do piso do gateway |
-| `PAG07`    | assinatura recorrente e avulso vivos ao mesmo tempo — cobrança dupla      |
-| `PAG08`    | acesso liberado sem janela paga, assinatura ou cortesia do admin por trás |
-| `PAG09`    | o indicado pagou e o indicador não recebeu nada                           |
-| `PAG10`    | INACTIVE aqui mas a assinatura segue ativa no Asaas — cobra sem acesso    |
+| Sinal      | O que significa                                                                      |
+| ---------- | ------------------------------------------------------------------------------------ |
+| `PAG01`    | `paidUntil` andou para trás — alguém perdeu dias comprados                           |
+| `PAG02`    | cobrança vencendo antes do fim do trial — cobrou por dia que já era dele             |
+| `PAG03/04` | o saldo Applicash desgarrou da soma dos documentos de crédito                        |
+| `PAG05`    | crédito marcado como gasto sem ter abatido fatura nenhuma                            |
+| `PAG06`    | cobrança negativa, acima do preço de tabela, ou abaixo do piso do gateway            |
+| `PAG07`    | assinatura recorrente e avulso vivos ao mesmo tempo — cobrança dupla                 |
+| `PAG08`    | acesso liberado sem janela paga, assinatura ou cortesia do admin por trás            |
+| `PAG09`    | o indicado pagou e o indicador não recebeu nada                                      |
+| `PAG10`    | INACTIVE aqui mas a assinatura segue ativa no Asaas — cobra sem acesso               |
+| `PAG11`    | desistência feita e a conta segue ativa sem cortesia, janela ou assinatura nova      |
+| `PAG12`    | item dado como devolvido com a cobrança ainda paga no Asaas, ou estornada duas vezes |
 
 `PAG03` é o mais traiçoeiro. O saldo é derivado dos **documentos** de crédito
 (`computeCreditTotals`), mas `stats.*` são contadores acumulados por seis
@@ -230,6 +238,8 @@ antecipado um pagamento via menos dias do que comprou.
 A ordem das regras importa e é deliberada:
 
 1. estorno/chargeback bloqueiam **mesmo dentro da janela paga** — o dinheiro voltou
+   (exceção: estorno durante a avaliação grátis volta a `trial` até ela acabar;
+   chargeback não)
 2. `OVERDUE` **não** bloqueia dentro da janela paga — a fatura vencida é a _seguinte_
 3. assinatura `ACTIVE` + pagamento confirmado → ativo
 4. trial vivo → `trial` (antes do ciclo pago, para a tela mostrar a avaliação)
@@ -288,7 +298,7 @@ conta), convite (reusado, cancelado, junto com cupom), assinar (duplo clique,
 CPF de outro, avulso/recorrente, cartão/boleto), Asaas (paga, vence, estorna,
 chargeback, apaga fatura, repete webhook, encerra assinatura), webhook
 forjado, superpoderes do admin e o relógio. Depois de **cada** ação valem
-PAG01–PAG10 (`verificar`), CUP01–CUP10 (cupom e fraude) e "nenhum 5xx".
+PAG01–PAG12 (`verificar`), CUP01–CUP10 (cupom e fraude) e "nenhum 5xx".
 
 Oito defeitos reais saíram dela na primeira rodada (lista em
 `test/simulacao-pagamentos.test.js`, cada um com trava). Ao achar um novo:

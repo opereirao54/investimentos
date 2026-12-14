@@ -34,6 +34,29 @@ test('REFUNDED bloqueia', () => {
   assert.equal(r.reason, 'refunded');
 });
 
+test('estorno durante a avaliação grátis volta a ser avaliação (os dias grátis não dependiam de pagamento)', () => {
+  const r = computeAccess(
+    {
+      subscriptionStatus: 'INACTIVE',
+      lastPaymentStatus: 'REFUND_REQUESTED',
+      trialEndsAt: NOW + 3 * DAY,
+      paidUntil: NOW + 33 * DAY,
+    },
+    NOW
+  );
+  assert.equal(r.status, 'trial');
+  assert.equal(r.trialDaysLeft, 3);
+});
+
+test('chargeback durante a avaliação continua bloqueando', () => {
+  const r = computeAccess(
+    { lastPaymentStatus: 'CHARGEBACK_REQUESTED', trialEndsAt: NOW + 3 * DAY },
+    NOW
+  );
+  assert.equal(r.status, 'blocked');
+  assert.equal(r.reason, 'chargeback');
+});
+
 test('ACTIVE + CONFIRMED -> active/paid', () => {
   const r = computeAccess(
     {

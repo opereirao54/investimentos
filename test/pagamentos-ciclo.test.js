@@ -115,6 +115,11 @@ test('estorno bloqueia na hora — a janela paga não protege quem recebeu o din
   assert.equal(S.acesso('edu').status, 'active');
 
   await S.estornar('edu', fatura);
+  // Ainda dentro dos 7 dias grátis: a avaliação nunca dependeu de pagamento,
+  // então volta a ser avaliação (não ganha nem perde nada).
+  assert.equal(S.acesso('edu').status, 'trial', 'o estorno não leva os dias grátis');
+
+  S.avancarDias(8); // acabou a avaliação; a janela paga (trial + 30) segue "viva"
   assert.equal(
     S.acesso('edu').status,
     'blocked',

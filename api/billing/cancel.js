@@ -1,11 +1,27 @@
-const { db, fieldValue } = require('../_lib/firebase-admin');
+const { db, fieldValue, timestamp } = require('../_lib/firebase-admin');
 const { handler } = require('../_lib/handler');
 const asaas = require('../_lib/asaas');
+const arrependimento = require('../_lib/arrependimento');
 
 module.exports = handler({
   method: 'POST',
   auth: 'verified',
-  handle: async ({ res, user }) => {
+  handle: async ({ res, user, body }) => {
+    // Desistência nos 7 dias (CDC art. 49): cancela E devolve o dinheiro.
+    // Mora aqui porque /api/ está no teto de 12 funções (CONTRIBUTING.md) e
+    // é o mesmo gesto do cancelamento, só que com estorno. Vale também para
+    // o avulso, que não tem assinatura — por isso vem antes do no_subscription.
+    if (body && body.op === 'arrependimento') {
+      const r = await arrependimento.pedir({
+        db: db(),
+        fieldValue: fieldValue(),
+        timestamp: timestamp(),
+        asaas,
+        userRef: db().collection('users').doc(user.uid),
+      });
+      return res.status(r.status).json(r.body);
+    }
+
     const ref = db().collection('users').doc(user.uid).collection('billing').doc('account');
     const snap = await ref.get();
     if (!snap.exists) return res.status(400).json({ error: 'billing_not_initialized' });

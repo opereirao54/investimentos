@@ -44,6 +44,7 @@ const FNS = [
   'acessoGarantidoTxt',
   'renderPrevistas',
   'renderUpcomingBlock',
+  'pedidoDeDevolucao',
   'renderHeroBlock',
   'renderPlanInfoBlock',
   'renderHistoryBlock',
@@ -171,4 +172,32 @@ test('avulso gerado e não pago: link para concluir, com prazo de compensação'
   );
   assert.match(html, /Concluir pagamento/);
   assert.match(html, /somamos 30 dias/);
+});
+
+test('desistiu nos 7 dias com assinatura recorrente: o topo diz que o dinheiro volta, não "acesso até o fim do ciclo"', () => {
+  const m = me({
+    access: { status: 'blocked', reason: 'refunded' },
+    subscriptionStatus: 'INACTIVE',
+    cancelledAt: '2027-01-21T15:00:00.000Z',
+    arrependimento: { podePedir: false, pedido: { estado: 'feito', itens: [] } },
+  });
+  const hero = C.renderHeroBlock(m);
+  assert.match(hero, /Você desistiu da assinatura/);
+  assert.match(hero, /Assinar de novo/);
+  assert.doesNotMatch(hero, /fim do ciclo já pago/);
+  assert.doesNotMatch(hero, /Reative quando quiser/);
+});
+
+test('assinatura cancelada: o plano não promete renovação nem próxima cobrança', () => {
+  const html = C.renderPlanInfoBlock(
+    me({
+      subscriptionStatus: 'INACTIVE',
+      nextDueDate: AMANHA,
+      access: { status: 'active', reason: 'paid_period' },
+    })
+  );
+  assert.match(html, /Cancelada/);
+  assert.match(html, /Próxima cobrança<\/div><div class="ma-card-value">Nenhuma/);
+  assert.doesNotMatch(html, /Renovação automática/);
+  assert.match(html, /Acesso até/);
 });

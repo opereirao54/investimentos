@@ -3,7 +3,7 @@
 Lista viva do que falta para abrir a Appliquei a mais testadores e depois
 divulgar. Ao concluir um item, mova-o para "Feito" com a data e o PR.
 
-Última revisão: 13/12/2026.
+Última revisão: 14/12/2026.
 
 ## Entrada em produção (cobrança de verdade)
 
@@ -15,12 +15,17 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 - [ ] **Chave de produção** (`$aact_prod_...`) em `ASAAS_API_KEY` no lugar
       da do sandbox, na mesma Vercel de hoje (um ambiente só, sem
       homologação). `ASAAS_API_URL=https://api.asaas.com/v3` (ou vazia).
-      A partir daí todo teste de pagamento cobra de verdade.
+      A partir daí todo teste de pagamento cobra de verdade. Se a chave for
+      criada com permissões escolhidas, marcar também a de **estorno**
+      (`PAYMENT_REFUND:WRITE`): sem ela o botão de desistência para a
+      assinatura mas não devolve o dinheiro (o usuário vê "não conseguimos
+      devolver agora" e pode tentar de novo).
 - [ ] **`ASAAS_WEBHOOK_TOKEN` novo** + **webhook criado na conta de produção**
-      com todos os eventos de Cobrança e Assinatura (inclui os quatro do item
+      com todos os eventos de Cobrança e Assinatura (inclui os cinco do item
       "Webhook da Asaas" abaixo).
 - [ ] **Redeploy** e **teste com cartão real**: assinar → acesso liberado →
-      webhook `200` no painel → estornar → acesso cai.
+      webhook `200` no painel → Minha assinatura → "Desistir e receber de
+      volta" → o estorno aparece no painel e o acesso cai.
 - [ ] **Domínio próprio** (ex.: appliquei.com.br). Hoje o canônico é
       `investimentos-ebon.vercel.app` (script no `<head>` do app). Ao trocar:
       canônico no app, URL do webhook no Asaas, domínios autorizados no
@@ -55,8 +60,9 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       `web/appliquei-privacidade.js` (os Termos leem dali). Hoje o único canal
       citado é a aba "Enviar sugestão".
 - [ ] **Webhook da Asaas**: conferir que `PAYMENT_REFUNDED`,
-      `PAYMENT_REFUND_IN_PROGRESS`, `PAYMENT_DELETED` e `SUBSCRIPTION_DELETED`
-      estão marcados (Asaas → Integrações → Webhooks).
+      `PAYMENT_REFUND_IN_PROGRESS`, `PAYMENT_REFUND_DENIED` (estorno de boleto
+      recusado), `PAYMENT_DELETED` e `SUBSCRIPTION_DELETED` estão marcados
+      (Asaas → Integrações → Webhooks).
 - [ ] **Backup do Firestore**: ativar backup diário e PITR no Google Cloud.
 - [ ] **Teto de gastos**: orçamento com alertas no Google Cloud (Firebase +
       Gemini) e, se Vercel Pro, Spend Management.
@@ -132,8 +138,14 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 
 ## Código ainda não feito
 
-- [ ] **Botão de reembolso no prazo de arrependimento** (7 dias, CDC art. 49).
-      Hoje o reembolso é manual, por pedido; os Termos já preveem.
+- [ ] **Estorno feito à mão no painel da Asaas não revoga a janela paga**
+      (achado em 14/12/2026, já era assim antes do botão). O acesso cai
+      porque o último pagamento fica `REFUNDED`, mas `paidUntil` continua
+      inteiro: se depois chegar outro aviso (fatura projetada apagada ou
+      criada), o status muda e a janela libera a conta de novo. O estorno
+      pelo botão do app já revoga a janela. Corrigir no webhook
+      `PAYMENT_REFUNDED` (encolher `paidUntil` quando o estorno não veio do
+      app) ou orientar o suporte a só devolver pelo app.
 - [ ] **Limite de requisições em `/api/market`** (opcional, risco baixo:
       exige login e usa cache).
 - [ ] **Patrimônio e Controle — o que o canvas propõe e ainda não entrou**
@@ -154,6 +166,23 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 14/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — **Desistência em 7
+  dias pelo app** (CDC art. 49), no lugar do reembolso manual. Em Minha
+  assinatura aparece "Desistir e receber de volta" até as 23:59 (Brasília)
+  do 7º dia depois do primeiro pagamento, com o valor e como o dinheiro
+  volta (cartão: estorno na fatura; Pix: na conta; boleto: link da Asaas
+  para informar a conta). Ao confirmar: a assinatura para na Asaas, cada
+  pagamento é estornado pelo valor integral (inclusive a renovação
+  antecipada), a janela paga é revogada, o cashback que o pagamento gerou
+  para quem indicou cai na hora e o Applicash que o usuário tinha usado
+  volta ao saldo. Quem pagou durante a avaliação grátis volta a ela pelos
+  dias que faltavam. Se a Asaas recusar o estorno, nada se perde: o pedido
+  fica registrado e "Tentar de novo" vale mesmo depois do prazo. Avisos
+  atrasados de um pagamento já devolvido não liberam mais a conta. Um toque
+  duplo devolve uma vez só. Sem endpoint novo (`/api/billing/cancel` com
+  `op: 'arrependimento'`). Corrigido junto: depois de cancelar, Minha
+  assinatura ainda mostrava "Renovação automática" e a próxima cobrança.
 
 - 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Carteira sugerida
   no celular numa tela só, sem rolar: "Onde colocar os R$ X de dezembro?"

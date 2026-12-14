@@ -20,6 +20,7 @@ Frase de bolso (peças curtas): **"Seu dinheiro inteiro, numa tela só."**
 | Teste grátis          | **7 dias, sem cartão, sem cobrança automática no fim**    | `landing.html` (hero e Planos)                                                  |
 | Pagamento             | PIX, boleto ou cartão recorrente (Asaas)                  | `landing.html`                                                                  |
 | Cancelamento          | Quando quiser, sem multa                                  | `landing.html`                                                                  |
+| Desistência           | **Até 7 dias do 1º pagamento, valor integral, pelo app**  | Minha assinatura → Desistir; `api/_lib/arrependimento.js`, Termos               |
 | Pro + IA              | **Em construção** — só "avise-me quando lançar"           | `landing.html`                                                                  |
 | Applicash (indicação) | **Em reformulação — não usar em peças** até nova versão   | decisão do fundador, 16/10/2026                                                 |
 | Testadores (beta)     | Grupo de teste; benefício ainda em definição              | `docs/PENDENCIAS-LANCAMENTO.md`                                                 |

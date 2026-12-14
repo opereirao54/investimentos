@@ -4,6 +4,7 @@ const { computeAccess, paidUntilMs, courtesyState, isLegacyGrant } = require('..
 const { syncBillingFromAsaas } = require('../_lib/billing-sync');
 const { computeCreditTotals } = require('../_lib/reconcile');
 const cupons = require('../_lib/cupons');
+const arrependimento = require('../_lib/arrependimento');
 
 function tsToIso(t) {
   if (!t) return null;
@@ -234,6 +235,18 @@ module.exports = handler({
     // acumulados em stats.* (que podem desgarrar).
     const { pendingDiscountCents, totalReferralEarningsCents } = computeCreditTotals(credits);
 
+    // Desistência nos 7 dias: o servidor diz se ainda dá, até quando e
+    // quanto volta. Lê o histórico inteiro (antes do filtro de exibição).
+    let arrep = null;
+    if (payRes) {
+      arrep = arrependimento.paraTela(
+        arrependimento.situacao(
+          billing,
+          payRes.docs.map((d) => Object.assign({ id: d.id }, d.data()))
+        )
+      );
+    }
+
     if (payRes) {
       const all = payRes.docs.map((d) => {
         const p = d.data();
@@ -351,6 +364,7 @@ module.exports = handler({
       dunningRetryCount: billing.dunningRetryCount || 0,
       lastFailureReason: billing.lastFailureReason || null,
       cancelledAt: tsToIso(billing.cancelledAt),
+      arrependimento: arrep,
       customer: {
         name: billing.customerName || null,
         email: billing.customerEmail || null,

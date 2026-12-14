@@ -228,6 +228,23 @@ async function getPaymentLink(paymentId) {
   return call('GET', `/payments/${encodeURIComponent(paymentId)}`);
 }
 
+// Estorno integral de uma cobrança paga no cartão ou no Pix (sem `value`, o
+// Asaas devolve tudo). A chave da API precisa da permissão de estorno
+// (PAYMENT_REFUND:WRITE). No cartão a devolução aparece na fatura do pagador
+// em até 10 dias úteis; no Pix volta para a conta de onde saiu.
+async function refundPayment(paymentId, description) {
+  return call('POST', `/payments/${encodeURIComponent(paymentId)}/refund`, {
+    description: description || undefined,
+  });
+}
+
+// Boleto não volta sozinho: o Asaas devolve um link onde o pagador informa a
+// conta bancária que recebe o dinheiro. O resultado chega pelo webhook
+// (PAYMENT_REFUNDED ou PAYMENT_REFUND_DENIED).
+async function refundBankSlip(paymentId) {
+  return call('POST', `/payments/${encodeURIComponent(paymentId)}/bankSlip/refund`);
+}
+
 module.exports = {
   call,
   ambiente,
@@ -245,5 +262,7 @@ module.exports = {
   createPayment,
   listPaymentsBySubscription,
   getPaymentLink,
+  refundPayment,
+  refundBankSlip,
   PLAN_VALUE,
 };

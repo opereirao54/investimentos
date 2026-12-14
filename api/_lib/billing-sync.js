@@ -268,6 +268,8 @@ async function syncBillingFromAsaas(billingRef, billing) {
     lastEvent: 'PAYMENT_' + paid.status + '_SYNCED',
     updatedAt: fieldValue().serverTimestamp(),
   };
+  // Início do prazo de arrependimento (ver api/_lib/arrependimento.js).
+  if (!billing.firstPaidAt) update.firstPaidAt = fieldValue().serverTimestamp();
   await billingRef.set(update, { merge: true });
 
   const userRef = billingRef.parent.parent;
