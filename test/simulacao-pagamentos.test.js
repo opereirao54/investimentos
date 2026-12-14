@@ -66,6 +66,11 @@ const ACHADAS = [
   [134, 30],
   [3627, 40],
   [17326, 40],
+  // Desistência nos 7 dias do indicado: o crédito Applicash do indicador
+  // ficava vivo até o aviso de estorno do Asaas chegar (CUP06). Agora cai no
+  // pedido. E a assinatura nova depois de desistir é outra contratação (PAG11).
+  [319, 40],
+  [349, 40],
 ];
 for (const [semente, passos] of ACHADAS) {
   test(`pagamentos: sequência achada pela caça, semente ${semente}`, async () => {

@@ -26,6 +26,8 @@ function mobEhCelular() {
 /** Leva à seção pelo mesmo caminho do menu lateral. */
 function mobIrPara(idAba) {
   if (typeof fecharMenuCadastro === 'function') fecharMenuCadastro();
+  // Trocar de aba fecha a folha aberta (ela iria junto para a aba nova).
+  if (document.body.classList.contains('mob-folha-aberta')) mobFolhaFechar();
   if (idAba === MOB_ABA_MAIS) {
     mobMostrarMais();
     return;
@@ -34,6 +36,9 @@ function mobIrPara(idAba) {
     (b.getAttribute('onclick') || '').includes("'" + idAba + "'")
   );
   if (btn) btn.click();
+  // O Início abre sempre na linha do mês: Lançamentos, Próximos meses e as
+  // outras páginas dele são lugares de passagem, com "‹ Início" para voltar.
+  if (idAba === 'controle' && mobEhCelular()) mobSegControle('resumo');
   // mudarAba já sincroniza no fim; repetir aqui garante a barra certa mesmo
   // se o render da aba lançar no meio do caminho.
   mobSincronizarAba(idAba);
@@ -159,10 +164,32 @@ document.addEventListener('visibilitychange', function () {
 // Controle no celular: Resumo | Extrato | Projeção
 // ------------------------------------------------------------
 // A seção empilhava indicadores, alertas, vencimentos, saúde, composição,
-// extrato e DRE — umas quatro telas de rolagem. No celular ela vira três
-// abas que trocam o conteúdo no mesmo espaço. Quem diz a que aba cada bloco
+// extrato e DRE — umas quatro telas de rolagem. No celular ela vira páginas
+// que trocam o conteúdo no mesmo espaço. Quem diz a que página cada bloco
 // pertence é o próprio HTML (data-mob-aba); aqui só se troca o estado.
-var MOB_SEG_CONTROLE = ['resumo', 'extrato', 'projecao'];
+//
+// Desde dez/2026 não há mais abas: 'resumo' é a linha do mês
+// (appliquei-inicio-linha.js) e as outras se abrem a partir dela, com
+// "‹ Início" no alto para voltar.
+var MOB_SEG_CONTROLE = ['resumo', 'extrato', 'projecao', 'gastos', 'fecha'];
+
+function _mobTituloPagina(aba) {
+  const mes =
+    typeof visaoMes !== 'undefined' && typeof visaoAno !== 'undefined'
+      ? new Date(visaoAno, visaoMes, 1).toLocaleDateString('pt-BR', { month: 'long' })
+      : '';
+  const h = new Date();
+  const passado =
+    typeof visaoMes !== 'undefined' &&
+    (visaoAno < h.getFullYear() || (visaoAno === h.getFullYear() && visaoMes < h.getMonth()));
+  return {
+    extrato: 'Lançamentos de ' + mes,
+    // "Passado" troca para "Últimos 12 meses" (mudarMesesDRE).
+    projecao: (document.getElementById('tituloProjecao') || {}).textContent || 'Próximos meses',
+    gastos: 'Para onde foi o dinheiro de ' + mes,
+    fecha: passado ? 'Como ' + mes + ' fechou' : 'Como ' + mes + ' deve fechar',
+  }[aba];
+}
 
 function mobSegControle(aba) {
   if (MOB_SEG_CONTROLE.indexOf(aba) === -1) return;
@@ -175,6 +202,8 @@ function mobSegControle(aba) {
   document.querySelectorAll('#mobSegControle [data-mob-seg]').forEach((b) => {
     b.setAttribute('aria-selected', b.dataset.mobSeg === aba ? 'true' : 'false');
   });
+  const tit = document.getElementById('mobVoltarTit');
+  if (tit) tit.textContent = _mobTituloPagina(aba) || '';
   const rol = document.querySelector('.main-content');
   const seg = document.getElementById('mobSegControle');
   // Volta ao começo da aba, mas sem esconder a própria barra de abas.
@@ -213,6 +242,10 @@ function mobRenderDRE(d) {
   const alvo = document.getElementById('mobDRE');
   if (!alvo || !d || !Array.isArray(d.meses) || !d.meses.length) return;
   _mobDreUltimo = d;
+  // Dez/2026: "Próximos meses" é a página de appliquei-inicio-paginas.js
+  // (vai faltar dinheiro?, a sobra de cada mês, quando dá?, os sonhos), com
+  // os mesmos números desta DRE.
+  if (typeof pgProxRender === 'function') return pgProxRender(d);
   if (typeof projPreparar !== 'function') return;
   // Projeção do caixa (appliquei-projecao-caixa.js): a resposta em palavras
   // ("vai faltar dinheiro?") e a linha com os valores, os alertas com o
@@ -413,6 +446,9 @@ document.addEventListener('DOMContentLoaded', _mobLigarExtrato);
 function mobRenderExtratoResumo(t) {
   const alvo = document.getElementById('mobExtResumo');
   if (!alvo || !t) return;
+  // Dez/2026: Entra / Sai / Guarda viram filtros, com o "Para arrumar" e o
+  // previsto numa linha (appliquei-inicio-paginas.js).
+  if (typeof pgLancRender === 'function') return pgLancRender(t);
   const fmt = _mobDreFmt;
   const gastou = (t.despesas || 0) + (t.cartao || 0);
   const guardou = (t.investido || 0) + (t.sonhos || 0);
@@ -473,6 +509,11 @@ function _mobTocarAbaAtiva(e) {
   if (tab.dataset.aba === MOB_ABA_MAIS && ativa && ativa.id !== MOB_ABA_MAIS) return;
   e.stopImmediatePropagation();
   e.preventDefault();
+  const sec = document.getElementById('controle');
+  if (tab.dataset.aba === 'controle' && sec && sec.dataset.mobAbaAtiva !== 'resumo') {
+    mobSegControle('resumo');
+    return;
+  }
   const rol = document.querySelector('.main-content');
   if (rol) rol.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -872,8 +913,8 @@ function mobIrVencimentos() {
  */
 function mobRevelar(el) {
   if (!el || !mobEhCelular()) return;
-  // No celular os vencimentos moram em "Próximos dias".
-  if (el.id === 'painelVencimentos') el = document.getElementById('mobProximos') || el;
+  // No celular os vencimentos moram na linha do mês.
+  if (el.id === 'painelVencimentos') el = document.getElementById('mobComposicao') || el;
   const bloco = el.closest('#controle [data-mob-aba]');
   if (bloco) {
     const sec = document.getElementById('controle');
@@ -881,59 +922,6 @@ function mobRevelar(el) {
       mobSegControle(bloco.dataset.mobAba);
   }
   if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
-}
-
-/** Movimentações recentes do mês em visão: as últimas já realizadas. */
-function _mobMovimentos(mes, ano) {
-  if (typeof transacoes === 'undefined' || !Array.isArray(transacoes)) return [];
-  const agora = Date.now();
-  return transacoes
-    .filter((t) => t && t.mes === mes && t.ano === ano && !t.transferenciaId)
-    .filter((t) => t.pago !== false && (!t.data || new Date(t.data).getTime() <= agora))
-    .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))
-    .slice(0, 5);
-}
-
-function _mobLinhaMovimento(t) {
-  const entrada = t.categoria === 'receita' || t.categoria === 'resgate_investimento';
-  const cat =
-    t.categoriaDespesa && typeof rotuloCategoriaDespesa === 'function'
-      ? rotuloCategoriaDespesa(t.categoriaDespesa)
-      : entrada
-        ? 'Receita'
-        : t.categoria === 'cartao_credito'
-          ? 'Cartão'
-          : /invest|aporte/.test(t.categoria || '')
-            ? 'Investimento'
-            : 'Despesa';
-  const catTxt = cat ? cat.charAt(0).toUpperCase() + cat.slice(1) : '';
-  const dia = t.data
-    ? new Date(t.data).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-    : '';
-  // Tocar na movimentação abre a edição dela (antes: Extrato → linha → lápis).
-  return (
-    '<li class="mi-mov" role="button" tabindex="0" onclick="prepararEdicao(\'' +
-    _mobEsc(String(t.id)) +
-    '\')"><span class="mi-mov-ic' +
-    (entrada ? ' in' : '') +
-    '"><i class="ph ' +
-    (entrada
-      ? 'ph-arrow-down-left'
-      : t.categoria === 'cartao_credito'
-        ? 'ph-credit-card'
-        : 'ph-arrow-up-right') +
-    '"></i></span><span class="mi-mov-txt"><b>' +
-    _mobEsc(t.descricao || 'Lançamento') +
-    '</b><small>' +
-    _mobEsc(catTxt) +
-    (dia ? ' · ' + _mobEsc(dia) : '') +
-    '</small></span><span class="mi-mov-val valor-mascarado' +
-    (entrada ? ' in' : '') +
-    '">' +
-    (entrada ? '+ ' : '− ') +
-    _mobEsc(_mobDreFmt(Math.abs(Number(t.valor) || 0))) +
-    '</span></li>'
-  );
 }
 
 /** Cartão "Próximos meses": o resultado acumulado daqui em diante. */
@@ -1182,6 +1170,13 @@ function _mobPlanoNoCartao(d) {
 }
 
 /** Por categoria: a mesma linha do web (htmlListaCategorias), em valores redondos. */
+/** Assinaturas e contas fixas (o mesmo cartão do web, insightsUiAssinaturasHtml). */
+function _mobAssinaturas(d) {
+  if (typeof insightsUiAssinaturasHtml !== 'function') return '';
+  var html = insightsUiAssinaturasHtml({ ref: { ano: d.ano, mes: d.mes } });
+  return html ? '<div class="mi-card mi-assin">' + html + '</div>' : '';
+}
+
 function _mobCategorias(d) {
   if (typeof htmlListaCategorias !== 'function') return _mobComposicao(d.composicao);
   const g =
@@ -1243,30 +1238,20 @@ function mobRenderInicio(d) {
   //
   // Desde a reorganização de nov/2026 o número grande é a sobra DO MÊS, a
   // mesma do web: a acumulada só cresce e escondia um mês ruim atrás de meses
-  // bons. Ela continua no cartão, na linha de baixo (_mobLinhaCarregado).
+  // bons. Ela continua em "Para onde foi", na linha de baixo
+  // (_mobLinhaCarregado).
   const livre = (Number(d.saldoLivre) || 0) - (Number(d.carregado) || 0);
-  const nomeMes = new Date(d.ano, d.mes, 1).toLocaleDateString('pt-BR', { month: 'long' });
-  const rotulo = 'Sobra de ' + nomeMes;
-  const aPagarMes = typeof saidasAPagarDoMes === 'function' ? saidasAPagarDoMes(d.mes, d.ano) : 0;
-  const origem =
-    livre < 0
-      ? 'Saiu mais do que entrou.'
-      : Math.abs(livre) < 0.005
-        ? 'Tudo o que entrou já tem destino.'
-        : aPagarMes > 0.005
-          ? 'Já contando ' + _mobDreFmt(aPagarMes) + ' de contas que ainda vão vencer.'
-          : 'O que entrou menos o que sai' + (noMes ? ' neste mês.' : ' no mês.');
 
-  const scoreEl = document.getElementById('termChipScore');
-  const rotEl = document.getElementById('termChipRotulo');
-  const score = scoreEl ? (scoreEl.textContent || '').trim() : '';
-  const rot = rotEl ? (rotEl.textContent || '').trim() : '';
-  const termo =
-    '<button type="button" class="mi-termo" onclick="abrirRelatorioDoMesVisao()">' +
-    '<span class="mi-termo-chip"><i class="ph ph-thermometer"></i> ' +
-    _mobEsc(score && score !== '—' ? score + ' · ' + rot : rot || '—') +
-    '</span><span class="mi-termo-txt">Relatório do mês</span><i class="ph ph-caret-right"></i></button>';
+  // Dez/2026: o Início é a linha do mês (appliquei-inicio-linha.js) — o
+  // cartão da sobra com o "Posso gastar?" no topo, e embaixo os dias, do
+  // que já passou ao fim do mês, com as contas, as faturas e os avisos.
+  const comp = document.getElementById('mobComposicao');
+  if (typeof linRenderInicio === 'function' && comp)
+    linRenderInicio(Object.assign({}, d, { sobra: livre }), topo, comp);
 
+  // "Para onde foi o dinheiro" (página do Início): de onde veio e para onde
+  // foi a sobra, o plano, as categorias e as assinaturas — o que antes
+  // dividia o Resumo com os vencimentos.
   const conta =
     d.saldoConta == null
       ? ''
@@ -1276,59 +1261,29 @@ function mobRenderInicio(d) {
         '">' +
         _mobEsc(_mobDreFmt(d.saldoConta)) +
         '</b></span><span class="mi-link">Por banco <i class="ph ph-caret-right"></i></span></button>';
-
-  // Os botões rápidos (Despesa, Receita, Pagar, Aporte, Transferir) saíram:
-  // o + da barra de baixo já lança tudo, e Pagar mora em cada conta de
-  // "Precisa de você", onde ele faz sentido (reorganização de nov/2026).
-
-  topo.innerHTML =
-    '<section class="mi-card mi-hero">' +
-    termo +
-    '<div class="mi-hero-corpo"><div class="mi-hero-num">' +
-    '<span class="mi-rot">' +
-    rotulo +
-    '</span><span class="mi-livre valor-mascarado' +
-    (livre < 0 ? ' neg' : '') +
-    (_mobDreFmt(livre).length > 10 ? ' longo' : '') +
-    '">' +
-    _mobEsc(_mobDreFmt(livre)) +
-    '</span><span class="mi-dia">' +
-    origem +
-    '</span></div>' +
-    '</div>' +
-    _mobDestinoNoCartao(d) +
-    _mobLinhaCarregado(d) +
-    conta +
-    _mobPlanoNoCartao(d) +
-    '</section>';
-
-  // A ordem é a das perguntas de quem abre o app (nov/2026):
-  //   1. Estou bem?            — o cartão do topo (sobra + situação do plano)
-  //   2. Precisa de você       — contas a vencer e "O que notamos"
-  //   3. Onde estou estourando — Por categoria, quem passou primeiro
-  //   4. Como planejei a renda — Seu plano do mês
-  //   5. O que lancei          — Movimentações (mobInicioFim)
-  const comp = document.getElementById('mobComposicao');
-  if (comp) comp.innerHTML = _mobProximos(d.vencimentos, d.hojeStr, '');
-  _mobPreencherPrecisaNotamos();
   const prox = document.getElementById('mobProximos');
-  if (prox)
+  // Dez/2026: "Para onde foi" é a página de appliquei-inicio-paginas.js (de
+  // cada R$ 100, o dia a dia contra o normal, os limites, o que se repete).
+  if (prox && typeof pgFoiHtml === 'function') prox.innerHTML = pgFoiHtml(d);
+  else if (prox)
     prox.innerHTML =
+      '<section class="mi-card mi-hero mi-gastos">' +
+      _mobDestinoNoCartao(d) +
+      _mobLinhaCarregado(d) +
+      conta +
+      _mobPlanoNoCartao(d) +
+      '</section>' +
       _mobCategorias(d) +
       (typeof planoDoMes === 'function' && typeof htmlPlanoDoMes === 'function'
         ? '<div class="mi-card mi-plano">' +
           htmlPlanoDoMes(planoDoMes(d.mes, d.ano), { curto: true }) +
           '</div>'
-        : '');
+        : '') +
+      _mobAssinaturas(d);
 
-  const movs = _mobMovimentos(d.mes, d.ano);
-  fim.innerHTML =
-    '<section class="mi-movs"><div class="mi-tit-linha"><h2 class="mi-h2">Movimentações</h2>' +
-    '<button type="button" class="mi-link" onclick="mobSegControle(\'extrato\')">Extrato completo <i class="ph ph-caret-right"></i></button></div>' +
-    (movs.length
-      ? '<ul class="mi-mov-lista">' + movs.map(_mobLinhaMovimento).join('') + '</ul>'
-      : '<p class="mi-vazio">Nenhum lançamento realizado neste mês ainda.</p>') +
-    '</section>';
+  // As movimentações recentes moram em "Já passou" (a linha) e em
+  // Lançamentos: aqui não se repetem.
+  fim.innerHTML = '';
 }
 
 // ------------------------------------------------------------
@@ -1376,6 +1331,8 @@ function _mobPreencherPrecisaNotamos() {
 /** Chamada no fim de insightsUiRenderizar: refaz a fileira de histórias. */
 function mobRenderStories() {
   _mobPreencherPrecisaNotamos();
+  // Os avisos são placas na linha do mês: dispensar um repinta a linha.
+  if (typeof linPintar === 'function') linPintar();
   const host = document.getElementById('painelInsights');
   if (!host) return;
   const lista = _mobInsights();
@@ -1501,6 +1458,17 @@ document.addEventListener('keydown', function (e) {
 function mobFolhaAbrir(html, rotulo) {
   const f = document.getElementById('mobFolha');
   if (!f) return;
+  // A folha mora no Início, mas também abre no Patrimônio: dentro de uma aba
+  // escondida ela não apareceria (display:none no pai). Vai para a aba visível.
+  const aba = document.querySelector('.section.ativa');
+  if (aba && !aba.contains(f)) aba.appendChild(f);
+  // Blocos do patrimônio que estavam numa folha voltam ao lugar antes de a
+  // folha ser trocada (senão sumiriam junto com ela).
+  if (typeof _mobPatGuardarBlocos === 'function') _mobPatGuardarBlocos();
+  if (typeof _mobCartGuardarBlocos === 'function') _mobCartGuardarBlocos();
+  f.classList.remove('mpp-baixa');
+  if (typeof _mobPat !== 'undefined') _mobPat.folha = null;
+  if (typeof _mobCart !== 'undefined') _mobCart.folha = null;
   f.innerHTML =
     '<button type="button" class="mob-folha-fundo" aria-label="Fechar" onclick="mobFolhaFechar()"></button>' +
     '<div class="mob-folha-painel" role="dialog" aria-modal="true" aria-label="' +
@@ -1510,15 +1478,27 @@ function mobFolhaAbrir(html, rotulo) {
     '</div>';
   f.hidden = false;
   document.body.classList.add('mob-folha-aberta');
-  const campo = f.querySelector('input');
+  // O teclado só sobe quando a folha é para digitar (caixa de seleção e
+  // campo marcado com data-sem-foco não chamam o teclado).
+  const campo = f.querySelector('input:not([type="checkbox"]):not([data-sem-foco])');
   if (campo) setTimeout(() => campo.focus({ preventScroll: true }), 250);
 }
 
 function mobFolhaFechar() {
   const f = document.getElementById('mobFolha');
+  if (typeof _mobPatGuardarBlocos === 'function') _mobPatGuardarBlocos();
+  if (typeof _mobCartGuardarBlocos === 'function') _mobCartGuardarBlocos();
+  if (typeof _mobPat !== 'undefined') _mobPat.folha = null;
+  if (typeof _mobCart !== 'undefined') {
+    _mobCart.folha = null;
+    _mobCart.edu = false;
+    _mobCart.escolha = null;
+    _mobCart.outro = false;
+  }
   if (f) {
     f.hidden = true;
     f.innerHTML = '';
+    f.classList.remove('mpp-baixa');
   }
   document.body.classList.remove('mob-folha-aberta');
 }
@@ -2361,24 +2341,31 @@ function mobConfirmarBaixa(id) {
 // ------------------------------------------------------------
 // Meu patrimônio no celular
 // ------------------------------------------------------------
-// O total em letra grande, a linha do tempo que se percorre com o dedo, do
-// que ele é feito e os cartões de cada banco ou corretora — como o app do
-// banco mostra a conta. Os números chegam de renderMeuPatrimonio já
-// calculados; a série mensal vem de mpSerieMensalPatrimonio. Os blocos de
-// gestão (Minhas contas, Meus bens) seguem os do desktop, logo abaixo.
+// Uma tela só (Dez/2026 — "ficou muito comprida"): a resposta ("Seu
+// patrimônio é de R$ X", o que você tem menos o que deve na mesma frase, sem
+// seletor Líquido/Bruto), do que ele é feito e três perguntas. O detalhe
+// abre numa folha: Por que mudou? (o gráfico grande e a escada tinha →
+// sobrou → rendeu → hoje), O que você deve?, E se eu adiantar?, Aguenta um
+// imprevisto? e E daqui a um ano?. Em conta / Investido / Bens abrem folhas
+// com os mesmos blocos de sempre (bancos, classes, proventos, contas e bens,
+// desenhados por id): nada da página longa se perdeu, só mudou de lugar.
+// Os números chegam de renderMeuPatrimonio já calculados; a série mensal vem
+// de mpSerieMensalPatrimonio.
 
-// liquido: null até o primeiro desenho — abre em Líquido quando há dívida.
 var _mobPat = {
   dados: null,
   serie: null,
-  liquido: null,
   periodo: 12,
   aberta: null,
-  // Linhas do balanço abertas: 'conta', 'inv', 'bens'.
-  partes: {},
+  // A folha aberta ('mudou', 'deve', 'carro', 'lancar', 'reserva', 'ano',
+  // 'parte:conta' …): um redesenho do patrimônio repinta a folha junto.
+  folha: null,
+  carro: { bemId: null, extra: 0, modo: 'prazo', outro: false, contaId: null },
+  lancar: { bemId: null },
 };
-// Os blocos que cada linha do balanço abre no lugar. Eles continuam sendo os
-// mesmos elementos de sempre (desenhados por id); só mudam de lugar na página.
+// Os blocos que cada parte (Em conta, Investido, Bens) abre na folha. Eles
+// continuam sendo os mesmos elementos de sempre (desenhados por id); só mudam
+// de lugar e voltam para antes de #mpMobFim quando a folha fecha.
 var MOB_PAT_BLOCOS = {
   conta: ['mpMobCarteiras', 'mpMobContas'],
   inv: ['mpMobClasses', 'mpMobProventos'],
@@ -2386,15 +2373,51 @@ var MOB_PAT_BLOCOS = {
 };
 var MOB_PAT_CORES = ['#047857', '#1d4ed8', '#6d28d9', '#b45309', '#0e7490', '#be185d'];
 var MOB_PAT_PERIODOS = [
-  [1, '1M'],
-  [6, '6M'],
-  [12, '1A'],
-  [24, '2A'],
+  [1, 'Este mês'],
+  [12, '12 meses'],
   [0, 'Tudo'],
+];
+// Meses de custo que a reserva deveria cobrir (a régua de "Aguenta um imprevisto?").
+var MOB_PAT_META_RESERVA = 6;
+var MOB_PAT_MESES_LONGOS = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
 ];
 
 function _mobPatFmt(v) {
   return _mobDreFmt(v);
+}
+
+/** "R$ 108.760" — sem centavos, para as frases. */
+function _mobPatR(v) {
+  const n = Math.round(Number(v) || 0);
+  return (n < 0 ? '−' : '') + 'R$ ' + Math.abs(n).toLocaleString('pt-BR');
+}
+
+/** "+R$ 3.523" / "−R$ 5.759". */
+function _mobPatS(v) {
+  const n = Math.round(Number(v) || 0);
+  return (n > 0 ? '+' : n < 0 ? '−' : '') + 'R$ ' + Math.abs(n).toLocaleString('pt-BR');
+}
+
+function _mobPatMeses(m) {
+  const t = (Math.round(m * 10) / 10).toFixed(1).replace('.', ',');
+  return t + (t === '1,0' ? ' mês' : ' meses');
+}
+
+/** "out/28". */
+function _mobPatMesCurto(dt) {
+  return MOB_MESES_CURTOS[dt.getMonth()] + '/' + String(dt.getFullYear()).slice(2);
 }
 
 function _mobPatSerieVisivel() {
@@ -2415,6 +2438,7 @@ function mobRenderPatrimonio(d) {
   mobPatrimonioRedesenharCarteiras();
   _mobPatDesenharClasses();
   mobPatDesenharProventos();
+  _mobPatRepintarFolha();
 }
 
 /** Proventos previstos para 12 meses. Também chamada quando os dividendos chegam. */
@@ -2426,74 +2450,482 @@ function mobPatDesenharProventos() {
     return;
   }
   wrap.innerHTML = htmlProjecaoProventos(projecaoProventos12m(obterResumoCarteira()), {
-    link: "mobIrPara('patrimonio');mudarSubAbaPatrimonio('dividendos');document.getElementById('subtabBtnDividendos').scrollIntoView({block:'start'})",
+    link: "mobFolhaFechar();mobIrPara('patrimonio');mudarSubAbaPatrimonio('dividendos');document.getElementById('subtabBtnDividendos').scrollIntoView({block:'start'})",
   });
 }
 
-/** Redesenha o topo da foto (chamada pelo seletor Mês/12M do "Por que mudou"). */
+/** Redesenha o topo (chamada quando algo de fora muda o que ele mostra). */
 function mobPatRedesenharTopo() {
   if (_mobPat.dados) _mobPatDesenharTopo();
 }
 
-function mobPatAlternarLiquido(liq) {
-  _mobPat.liquido = !!liq;
-  _mobPatDesenharTopo();
-}
-
+/** Período do gráfico (Este mês, 12 meses, Tudo): o topo e a folha seguem. */
 function mobPatPeriodo(meses) {
   _mobPat.periodo = Number(meses) || 0;
   _mobPatDesenharTopo();
+  if (_mobPat.folha === 'mudou') mobPatMudou();
 }
 
-function _mobPatGrafico(serie) {
-  const W = 358;
-  const H = 150;
-  if (serie.length < 2) return { svg: '', pts: [] };
+// ── Folhas ──────────────────────────────────────────────────
+
+/**
+ * Abre (ou repinta, mantendo a rolagem) uma folha do patrimônio. `baixa`:
+ * a folha fica abaixo dos modais (as folhas de Em conta / Investido / Bens
+ * trazem botões que abrem formulários e faturas por cima dela).
+ */
+function _mobPatFolhaAbrir(html, rotulo, qual, baixa) {
+  const f = document.getElementById('mobFolha');
+  let painel = f && !f.hidden ? f.querySelector('.mob-folha-painel') : null;
+  if (painel && painel.dataset.mpp === qual) {
+    _mobPatGuardarBlocos();
+    const rol = painel.scrollTop;
+    painel.innerHTML = '<span class="mob-folha-alca" aria-hidden="true"></span>' + html;
+    painel.scrollTop = rol;
+  } else {
+    mobFolhaAbrir(html, rotulo);
+    painel = f && f.querySelector('.mob-folha-painel');
+    if (painel) painel.dataset.mpp = qual;
+  }
+  if (f) f.classList.toggle('mpp-baixa', !!baixa);
+  _mobPat.folha = qual;
+  return painel;
+}
+
+function _mobPatRepintarFolha() {
+  const q = _mobPat.folha;
+  if (!q || !document.body.classList.contains('mob-folha-aberta')) return;
+  if (q.indexOf('parte:') === 0) return mobPatAbrirParte(q.slice(6));
+  if (q === 'mudou') return mobPatMudou();
+  if (q === 'deve') return mobPatDeve();
+  if (q === 'reserva') return mobPatReserva();
+  if (q === 'ano') return mobPatAno();
+  if (q === 'carro') return mobPatCarro(_mobPat.carro.bemId);
+  if (q === 'lancar') return mobPatLancarParcela(_mobPat.lancar.bemId);
+}
+
+function _mobPatCabFolha(titulo, txt) {
+  return (
+    '<div class="mf-cab mpp-fcab"><h3 class="mf-tit">' +
+    titulo +
+    '</h3><button type="button" class="mpp-x" aria-label="Fechar" onclick="mobFolhaFechar()"><i class="ph ph-x" aria-hidden="true"></i></button>' +
+    (txt ? '<p class="mf-txt">' + txt + '</p>' : '') +
+    '</div>'
+  );
+}
+
+/** Devolve os blocos ao lugar de origem (logo antes de #mpMobFim), na ordem. */
+function _mobPatGuardarBlocos() {
+  const fim = document.getElementById('mpMobFim');
+  if (!fim || !fim.parentNode) return;
+  ['mpMobCarteiras', 'mpMobClasses', 'mpMobProventos', 'mpMobContas', 'mpMobBens'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && el.parentNode !== fim.parentNode) fim.parentNode.insertBefore(el, fim);
+  });
+}
+
+// ── Topo: a resposta e as três perguntas ───────────────────
+
+function _mobPatRotuloBens(k) {
+  const im = Number(k.imoveis) || 0;
+  const ve = Number(k.veiculos) || 0;
+  if (im > 0.005 && ve > 0.005) return 'Bens';
+  if (ve > 0.005) return 'Veículos';
+  if (im > 0.005) return 'Imóveis';
+  return 'Bens';
+}
+
+/** "em 12 meses" / "este mês" / "desde dez/25" — o período do gráfico. */
+function _mobPatRotuloPeriodo(serie) {
+  const meses = serie.length - 1;
+  if (_mobPat.periodo === 1 && meses === 1) return 'este mês';
+  if (_mobPat.periodo > 1 && meses === _mobPat.periodo) return 'em ' + meses + ' meses';
+  return 'desde ' + _mobPatRotuloMes(serie[0]);
+}
+
+/** Conta com saldo que pede conferência (negativo, ou o aviso de conferir). */
+function _mobPatAvisoConta(d) {
+  if (typeof conferirAviso !== 'function' || typeof obterConta !== 'function') return '';
+  const lista = d.instituicoes || [];
+  for (let i = 0; i < lista.length; i++) {
+    const x = lista[i];
+    if (x.reconciliar) continue;
+    const c = obterConta(x.key);
+    if (!c) continue;
+    const av = conferirAviso(c, x.caixa);
+    if (!av) continue;
+    const neg = x.caixa < -0.005;
+    return (
+      '<div class="mpp-av" role="status"><i class="ph-fill ph-warning" aria-hidden="true"></i><span><b>' +
+      _mobEsc(neg ? x.nome + ' com ' + _mobPatR(x.caixa) + ' no app' : av.titulo) +
+      '</b><small>' +
+      _mobEsc(neg ? 'Se não for isso no banco, o total muda.' : av.texto) +
+      '</small></span><button type="button" class="ln-bt" data-conta="' +
+      _mobEsc(c.id) +
+      '" onclick="conferirAbrir(this.dataset.conta)">Conferir</button></div>'
+    );
+  }
+  return '';
+}
+
+/** O gráfico pequeno do topo: só a linha, sem eixo (o detalhe está na folha). */
+function _mobPatMini(serie) {
+  const W = 326;
+  const H = 64;
+  if (serie.length < 2) return '';
   const vals = serie.map((p) => p.total);
   const mx = Math.max(...vals);
   const mn = Math.min(...vals);
   const rng = mx - mn || Math.abs(mx) || 1;
-  // Folga nas pontas e em cima/embaixo: o ponto não corta na borda, e uma
-  // variação pequena não parece um salto do chão ao teto.
   const pts = vals.map((v, i) => [
-    10 + (i / (vals.length - 1)) * (W - 20),
-    14 + (1 - (v - mn) / rng) * (H - 14 - 30),
+    6 + (i / (vals.length - 1)) * (W - 12),
+    6 + (1 - (v - mn) / rng) * (H - 12),
   ]);
   const linha = pts
     .map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1))
     .join(' ');
-  const area =
+  const ult = pts[pts.length - 1];
+  return (
+    '<span class="mpp-mini"><svg viewBox="0 0 ' +
+    W +
+    ' ' +
+    H +
+    '" preserveAspectRatio="none" aria-hidden="true"><path class="mpp-area" d="' +
     linha +
     ' L' +
-    pts[pts.length - 1][0].toFixed(1) +
+    ult[0].toFixed(1) +
     ' ' +
     H +
     ' L' +
     pts[0][0].toFixed(1) +
     ' ' +
     H +
-    ' Z';
+    ' Z"></path><path class="mpp-linha" d="' +
+    linha +
+    '" vector-effect="non-scaling-stroke"></path></svg><span class="mpp-mini-ponto" style="left:' +
+    ((ult[0] / W) * 100).toFixed(2) +
+    '%;top:' +
+    ((ult[1] / H) * 100).toFixed(2) +
+    '%"></span></span><span class="mpp-mini-eixo"><span>' +
+    _mobEsc(_mobPatRotuloMes(serie[0])) +
+    '</span><span>hoje</span></span>'
+  );
+}
+
+function _mobPatDesenharTopo() {
+  const topo = document.getElementById('mpMob');
+  const d = _mobPat.dados;
+  if (!topo || !d) return;
+  const k = d.kpis;
+  const divida = Math.max(0, Number(d.divida) || 0);
+  const liquido = k.total - divida;
+  const serie = _mobPatSerieVisivel();
+  const base = serie.length > 1 ? serie[0] : null;
+  const pos = new Date(d.posicaoMs || Date.now());
+  const agora = new Date();
+  const mesAno =
+    MOB_PAT_MESES_LONGOS[pos.getMonth()].replace(/^./, (c) => c.toUpperCase()) +
+    ' de ' +
+    pos.getFullYear();
+  const quando =
+    pos.toDateString() === agora.toDateString()
+      ? 'posição de hoje'
+      : 'posição de ' + pos.toLocaleDateString('pt-BR');
+
+  // A variação é a do que você TEM (o gráfico): não há histórico do saldo
+  // devedor, e descontar a dívida de hoje do passado inventaria números. A
+  // folha Por que mudou? diz isso com todas as letras.
+  const dif = base ? k.total - base.total : 0;
+  const mudou = base
+    ? '<button type="button" class="mpp-mudou" onclick="mobPatMudou()"><span class="mpp-mudou-lin"><span><b class="valor-mascarado ' +
+      (dif > 0.5 ? 'pos' : dif < -0.5 ? 'neg' : 'neu') +
+      '">' +
+      _mobEsc(_mobPatS(dif)) +
+      '</b> ' +
+      _mobEsc(_mobPatRotuloPeriodo(serie)) +
+      '</span><span class="mpp-link">Por que mudou? <i class="ph-bold ph-caret-right" aria-hidden="true"></i></span></span>' +
+      _mobPatMini(serie) +
+      '</button>'
+    : '';
+
+  // Do que ele é feito: Em conta e Bens sempre (é lá que moram Transferir,
+  // Conta e Bem); Investido quando há investimento.
+  const bensV = (Number(k.imoveis) || 0) + (Number(k.veiculos) || 0);
+  const partes = [
+    ['conta', 'Em conta', Number(k.saldo) || 0, 'var(--cor-primaria)'],
+    ['inv', 'Investido', Number(k.investido) || 0, 'var(--cor-patrimonio)'],
+    ['bens', _mobPatRotuloBens(k), bensV, '#64748b'],
+  ].filter((p) => p[0] !== 'inv' || Math.abs(p[2]) > 0.005);
+  const soma = partes.reduce((a, p) => a + Math.max(0, p[2]), 0);
+  const barra = partes
+    .filter((p) => p[2] > 0.005)
+    .map(
+      (p) =>
+        '<span style="background:' +
+        p[3] +
+        ';width:' +
+        ((p[2] / (soma || 1)) * 100).toFixed(2) +
+        '%"></span>'
+    )
+    .join('');
+  const tiles = partes
+    .map(
+      (p) =>
+        '<button type="button" class="mpp-tile" data-mpp-parte="' +
+        p[0] +
+        '" onclick="mobPatAbrirParte(\'' +
+        p[0] +
+        '\')"><span class="mpp-tile-nm"><span class="mpp-dot" style="background:' +
+        p[3] +
+        '"></span>' +
+        p[1] +
+        '</span><b class="valor-mascarado' +
+        (p[2] < -0.005 ? ' neg' : '') +
+        '">' +
+        _mobEsc(_mobPatR(p[2])) +
+        '</b></button>'
+    )
+    .join('');
+
+  topo.innerHTML =
+    '<div class="mpp-cab"><p class="mpp-quando">' +
+    _mobEsc(mesAno + ' · ' + quando) +
+    '</p><button type="button" class="mpm-olho" onclick="toggleValoresOcultos()" aria-label="Esconder ou mostrar valores"><i class="ph ph-eye"></i></button></div>' +
+    _mobPatAvisoConta(d) +
+    '<section class="mi-card mpp-resp" aria-label="Seu patrimônio"><p class="mpp-frase">Seu patrimônio é de <b class="mpp-valor valor-mascarado' +
+    (liquido < 0 ? ' neg' : '') +
+    '">' +
+    _mobEsc(_mobPatR(liquido)) +
+    '</b></p><p class="mpp-conta">' +
+    (divida > 0.005
+      ? 'São <b class="valor-mascarado">' +
+        _mobEsc(_mobPatR(k.total)) +
+        '</b> menos <b class="valor-mascarado">' +
+        _mobEsc(_mobPatR(divida)) +
+        '</b> de dívidas.'
+      : 'Sem dívidas: tudo o que você tem é seu.') +
+    '</p>' +
+    mudou +
+    (barra ? '<div class="mc-barra mpp-barra" aria-hidden="true">' + barra + '</div>' : '') +
+    '<div class="mpp-tiles" style="--mpp-n:' +
+    partes.length +
+    '">' +
+    tiles +
+    '</div></section>' +
+    _mobPatPerguntasHtml(d);
+}
+
+function _mobPatPergunta(fn, titulo, sub, valor, cls) {
+  return (
+    '<button type="button" class="mpp-q" onclick="' +
+    fn +
+    '"><span class="mpp-q-txt"><b>' +
+    titulo +
+    '</b><small>' +
+    sub +
+    '</small></span><span class="mpp-q-vl valor-mascarado' +
+    (cls ? ' ' + cls : '') +
+    '">' +
+    _mobEsc(valor) +
+    '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'
+  );
+}
+
+function _mobPatPerguntasHtml(d) {
+  // Fora do celular o topo não aparece: as contas do ano ficam para quando
+  // forem vistas.
+  if (!mobEhCelular()) return '';
+  const dv = _mobPatDividas();
+  let subDeve = 'sem financiamento nem fatura aberta';
+  if (dv.bens.length) {
+    const b = dv.bens[0];
+    const fim = b.fin ? bemQuitacao(b.fin.parcelasRestantes) : null;
+    subDeve =
+      _mobEsc(b.bem ? b.bem.nome : 'financiamento') + (fim ? ' até ' + _mobPatMesCurto(fim) : '');
+  } else if (dv.cartoes.length) {
+    subDeve =
+      dv.cartoes.length === 1 ? 'fatura em aberto' : dv.cartoes.length + ' faturas em aberto';
+  }
+  if (dv.avisos)
+    subDeve +=
+      ' · <span class="mpp-amb">' +
+      dv.avisos +
+      (dv.avisos === 1 ? ' aviso' : ' avisos') +
+      '</span>';
+
+  const f = d.folego || {};
+  let valRes = '—';
+  let subRes = 'lance seus gastos para calcular';
+  if (f.reservaMeses != null) {
+    valRes = _mobPatMeses(f.reservaMeses);
+    const falta = MOB_PAT_META_RESERVA * f.custoMedio - f.reservaValor;
+    subRes =
+      falta > 0.5
+        ? 'faltam ' + _mobEsc(_mobPatR(falta)) + ' para ' + MOB_PAT_META_RESERVA + ' meses'
+        : 'passa de ' + MOB_PAT_META_RESERVA + ' meses do seu custo';
+  }
+
+  const a = _mobPatAno();
+  const valAno = a ? _mobPatS(a.sobra + a.guardado) : '—';
+  const subAno = a
+    ? 'sobra e guardado ' + (a.meses >= 12 ? 'em 12 meses' : 'até ' + a.ate)
+    : 'lance as contas que se repetem';
+
+  return (
+    '<section class="mi-card mpp-qs" aria-label="Perguntas sobre o patrimônio">' +
+    _mobPatPergunta(
+      'mobPatDeve()',
+      'O que você deve?',
+      subDeve,
+      dv.total > 0.005 ? _mobPatR(dv.total) : 'Nada'
+    ) +
+    _mobPatPergunta('mobPatReserva()', 'Aguenta um imprevisto?', subRes, valRes) +
+    _mobPatPergunta(
+      'mobPatAno()',
+      'E daqui a um ano?',
+      subAno,
+      valAno,
+      a && a.sobra + a.guardado < -0.5 ? 'neg' : ''
+    ) +
+    '</section>'
+  );
+}
+
+// ── Em conta / Investido / Bens ────────────────────────────
+
+/** Abre a folha de uma parte, com os blocos de sempre dentro dela. */
+function mobPatAbrirParte(qual) {
+  const d = _mobPat.dados;
+  if (!d || !MOB_PAT_BLOCOS[qual]) return;
+  const k = d.kpis;
+  let titulo = 'Em conta';
+  let txt = '';
+  if (qual === 'conta') {
+    const n = (d.instituicoes || []).length;
+    txt =
+      '<b class="valor-mascarado">' +
+      _mobEsc(_mobPatFmt(k.saldo)) +
+      '</b>' +
+      (n ? ' em ' + n + (n === 1 ? ' banco ou corretora' : ' bancos e corretoras') : '');
+  } else if (qual === 'inv') {
+    titulo = 'Investido';
+    txt = '<b class="valor-mascarado">' + _mobEsc(_mobPatFmt(k.investido)) + '</b> a preço de hoje';
+  } else {
+    // A lista de bens também traz as faturas em aberto: o título diz isso.
+    const dv = Math.max(0, Number(d.divida) || 0);
+    titulo = _mobPatRotuloBens(k) + (dv > 0.005 ? ' e dívidas' : '');
+    const bensV = (Number(k.imoveis) || 0) + (Number(k.veiculos) || 0);
+    txt =
+      '<b class="valor-mascarado">' +
+      _mobEsc(_mobPatFmt(bensV)) +
+      '</b>' +
+      (dv > 0.005 ? ' · dívidas ' + _mobEsc(_mobPatR(dv)) : '');
+  }
+  const painel = _mobPatFolhaAbrir(
+    _mobPatCabFolha(titulo, txt) + '<div class="mpp-parte" data-mpp-slot="' + qual + '"></div>',
+    titulo,
+    'parte:' + qual,
+    true
+  );
+  const slot = painel && painel.querySelector('[data-mpp-slot]');
+  if (!slot) return;
+  MOB_PAT_BLOCOS[qual].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) slot.appendChild(el);
+  });
+}
+
+// ── Por que mudou? ─────────────────────────────────────────
+
+/** O gráfico da folha: eixo com números redondos e os meses embaixo. */
+function _mobPatGraficoGrande(serie) {
+  const W = 350;
+  const H = 178;
+  const topo = 14;
+  const chao = 150;
+  if (serie.length < 2) return { svg: '', pts: [] };
+  const vals = serie.map((p) => p.total);
+  const mx = Math.max(...vals);
+  const mn = Math.min(...vals);
+  const eixo =
+    typeof mpEixoRedondo === 'function' ? mpEixoRedondo(mn, mx) : [mn, (mn + mx) / 2, mx];
+  const e0 = Math.min(eixo[0], mn);
+  const e2 = Math.max(eixo[2], mx);
+  const y = (v) => topo + (1 - (v - e0) / (e2 - e0 || 1)) * (chao - topo);
+  const x = (i) => 10 + (i / (vals.length - 1)) * (W - 20);
+  const pts = vals.map((v, i) => [x(i), y(v)]);
+  const linha = pts
+    .map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1))
+    .join(' ');
+  const fmtEixo = (v) =>
+    typeof mpFmtCompacto === 'function' ? mpFmtCompacto(v).replace('R$ ', '') : _mobPatR(v);
+  const grade = eixo
+    .map(
+      (v) =>
+        '<line class="mpp-grade" x1="0" x2="' +
+        W +
+        '" y1="' +
+        y(v).toFixed(1) +
+        '" y2="' +
+        y(v).toFixed(1) +
+        '"></line><text class="mpp-eixo-txt" x="0" y="' +
+        (y(v) - 4).toFixed(1) +
+        '">' +
+        _mobEsc(fmtEixo(v)) +
+        '</text>'
+    )
+    .join('');
+  const meio = Math.floor((serie.length - 1) / 2);
+  const rotulos =
+    '<text class="mpp-eixo-txt" x="2" y="' +
+    (H - 4) +
+    '">' +
+    _mobEsc(_mobPatRotuloMes(serie[0])) +
+    '</text>' +
+    (serie.length > 4
+      ? '<text class="mpp-eixo-txt" x="' +
+        x(meio).toFixed(1) +
+        '" y="' +
+        (H - 4) +
+        '" text-anchor="middle">' +
+        _mobEsc(_mobPatRotuloMes(serie[meio])) +
+        '</text>'
+      : '') +
+    '<text class="mpp-eixo-txt" x="' +
+    (W - 2) +
+    '" y="' +
+    (H - 4) +
+    '" text-anchor="end">hoje</text>';
   const ult = pts[pts.length - 1];
   const svg =
-    '<svg class="mpm-svg" viewBox="0 0 ' +
+    '<svg class="mpp-svg" viewBox="0 0 ' +
     W +
     ' ' +
     H +
-    '" preserveAspectRatio="none" aria-hidden="true">' +
-    '<defs><linearGradient id="mpmGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--cor-primaria)" stop-opacity=".28"></stop><stop offset="1" stop-color="var(--cor-primaria)" stop-opacity="0"></stop></linearGradient></defs>' +
-    '<path d="' +
-    area +
-    '" fill="url(#mpmGrad)"></path><path d="' +
+    '" aria-hidden="true">' +
+    grade +
+    '<path class="mpp-area" d="' +
     linha +
-    '" fill="none" stroke="var(--cor-primaria)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>' +
-    '<line class="mpm-cursor" x1="' +
+    ' L' +
+    ult[0].toFixed(1) +
+    ' ' +
+    chao +
+    ' L' +
+    pts[0][0].toFixed(1) +
+    ' ' +
+    chao +
+    ' Z"></path><path class="mpp-linha" d="' +
+    linha +
+    '"></path><line class="mpm-cursor" x1="' +
     ult[0] +
     '" x2="' +
     ult[0] +
-    '" y1="0" y2="' +
-    H +
-    '" vector-effect="non-scaling-stroke"></line></svg>' +
-    '<span class="mpm-ponto" style="left:' +
+    '" y1="' +
+    topo +
+    '" y2="' +
+    chao +
+    '"></line>' +
+    rotulos +
+    '</svg><span class="mpm-ponto" style="left:' +
     ((ult[0] / W) * 100).toFixed(2) +
     '%;top:' +
     ((ult[1] / H) * 100).toFixed(2) +
@@ -2535,152 +2967,153 @@ function _mobPatRotuloMes(p) {
   return MOB_MESES_CURTOS[p.mes] + '/' + String(p.ano).slice(2);
 }
 
-function _mobPatDesenharTopo() {
-  const topo = document.getElementById('mpMob');
-  const d = _mobPat.dados;
-  if (!topo || !d) return;
-  const k = d.kpis;
-  const divida = Math.max(0, Number(d.divida) || 0);
-  if (_mobPat.liquido === null) _mobPat.liquido = divida > 0;
-  const liquido = _mobPat.liquido && divida > 0;
-  const total = k.total - (liquido ? divida : 0);
-  const serie = _mobPatSerieVisivel();
-  const g = _mobPatGrafico(serie);
-  const quando = 'Posição de ' + new Date(d.posicaoMs || Date.now()).toLocaleDateString('pt-BR');
-  const base = serie.length > 1 ? serie[0] : null;
-  // O gráfico é sempre o bruto: não há histórico do saldo devedor dos
-  // financiamentos, e descontar a dívida de hoje do passado inventaria números.
-  // Por isso, no Líquido, a variação diz que é a do que você TEM.
-  const delta = base ? _mobPatDelta(k.total, base.total, _mobPatRotuloMes(base)) : null;
-  if (delta && liquido) delta.html += ' no que você tem';
-
-  const seg =
-    divida > 0
-      ? '<div class="mpm-seg" role="tablist" aria-label="Como somar">' +
-        '<button type="button" role="tab" aria-selected="' +
-        liquido +
-        '" onclick="mobPatAlternarLiquido(true)">Líquido</button>' +
-        '<button type="button" role="tab" aria-selected="' +
-        !liquido +
-        '" onclick="mobPatAlternarLiquido(false)">Bruto</button></div>'
-      : '';
-  const nota = liquido
-    ? '<p class="mpm-nota">Você tem <b class="valor-mascarado mpm-tem">' +
-      _mobEsc(_mobPatFmt(k.total)) +
-      '</b> e deve <b class="valor-mascarado">' +
-      _mobEsc(_mobPatFmt(divida)) +
-      '</b>. O gráfico mostra o que você tem.</p>'
-    : '';
-  const periodos = MOB_PAT_PERIODOS.map(
-    (p) =>
-      '<button type="button" aria-pressed="' +
-      (_mobPat.periodo === p[0]) +
-      '" onclick="mobPatPeriodo(' +
-      p[0] +
-      ')">' +
-      p[1] +
-      '</button>'
-  ).join('');
-
-  // Do que ele é feito
-  const partes = [
-    ['Saldo em conta', k.saldo, 'var(--cor-primaria)', 'conta'],
-    ['Investimentos', k.investido, 'var(--cor-patrimonio)', 'inv'],
-    ['Imóveis', k.imoveis, 'var(--cor-cartao)', 'bens'],
-    ['Veículos', k.veiculos, '#64748b', 'bens'],
-  ].filter((p) => Math.abs(p[1]) > 0.005);
-  // Dívida é linha da composição, em vermelho: fica à vista sem precisar
-  // trocar para Líquido. Fora da barra (a barra é só o que você tem).
-  const chipDivida =
-    divida > 0
-      ? '<button type="button" class="mpm-chip mpm-lin mpm-chip-divida" data-mpm-parte="bens" aria-expanded="false" onclick="mobPatAbrirParte(\'bens\')"><span class="mpm-chip-dot" style="background:var(--cor-erro)"></span><span class="mpm-chip-txt"><small>Dívidas</small><b class="valor-mascarado">−' +
-        _mobEsc(_mobPatFmt(divida)) +
-        '</b></span><i class="ph ph-caret-down" aria-hidden="true"></i></button>'
-      : '';
-  const soma = partes.reduce((a, p) => a + Math.max(0, p[1]), 0);
-  const barra = partes
-    .filter((p) => p[1] > 0)
-    .map(
-      (p) =>
-        '<span style="background:' +
-        p[2] +
-        ';width:' +
-        ((p[1] / (soma || 1)) * 100).toFixed(2) +
-        '%"></span>'
-    )
-    .join('');
-  // Composição em lista, como o canvas: ponto, nome, valor e seta; a linha
-  // de dívidas fecha a lista (chipDivida).
-  // Tocar numa linha abre o detalhe dela ALI MESMO (bancos, classes, bens):
-  // antes a linha rolava a página até um bloco lá embaixo, que repetia o
-  // número. O espaço de cada detalhe vem logo depois da última linha que o
-  // abre — Imóveis, Veículos e Dívidas dividem o mesmo (os bens).
-  const ultimaDe = {};
-  partes.forEach((p, i) => {
-    ultimaDe[p[3]] = i;
+/**
+ * O mês corrente ainda não fechou: o ponto de hoje tem as contas já pagas e
+ * não tem o salário que entra depois. Sem dizer isso, dezembro aparecia como
+ * "caiu R$ 5.759" — que é só o meio do mês (Dez/2026).
+ */
+function _mobPatMesAbertoHtml() {
+  const s = _mobPat.serie || [];
+  const m1 = s.length > 1 && typeof mpMudancaDoMes === 'function' ? mpMudancaDoMes(s, 1) : null;
+  if (!m1) return '';
+  const h = new Date();
+  let entra = 0;
+  let sai = 0;
+  (typeof transacoes !== 'undefined' ? transacoes : []).forEach((t) => {
+    if (t.mes !== h.getMonth() || t.ano !== h.getFullYear() || t.pago) return;
+    const v = Number(t.valor) || 0;
+    if (t.categoria === 'receita') entra += v;
+    else if (/^despesa_|^cartao_credito$/.test(t.categoria)) sai += v;
   });
-  const espaco = (qual) => '<div class="mpm-slot" data-mpm-slot="' + qual + '" hidden></div>';
-  const chips =
-    partes
-      .map(
-        (p, i) =>
-          '<button type="button" class="mpm-chip mpm-lin" data-mpm-parte="' +
-          p[3] +
-          '" aria-expanded="false" onclick="mobPatAbrirParte(\'' +
-          p[3] +
-          '\')"><span class="mpm-chip-dot" style="background:' +
-          p[2] +
-          '"></span><span class="mpm-chip-txt"><small>' +
-          p[0] +
-          (soma > 0 ? ' · ' + Math.round((Math.max(0, p[1]) / soma) * 100) + '%' : '') +
-          '</small><b class="valor-mascarado">' +
-          _mobEsc(_mobPatFmt(p[1])) +
-          '</b></span><i class="ph ph-caret-down" aria-hidden="true"></i></button>' +
-          // Com dívida, o espaço dos bens vai depois da linha "Dívidas".
-          (ultimaDe[p[3]] === i && !(p[3] === 'bens' && chipDivida) ? espaco(p[3]) : '')
-      )
-      .join('') +
-    chipDivida +
-    (chipDivida ? espaco('bens') : '');
-
-  // Os blocos podem estar dentro do topo (linha aberta): saem antes de o
-  // topo ser redesenhado, senão seriam apagados junto.
-  _mobPatGuardarBlocos();
-  topo.innerHTML =
-    '<div class="mpm-cab"><p class="mpm-tit">Patrimônio ' +
-    (liquido ? 'líquido' : 'total') +
-    '</p><span class="mpm-cab-acoes">' +
-    seg +
-    '<button type="button" class="mpm-olho" onclick="toggleValoresOcultos()" aria-label="Esconder ou mostrar valores"><i class="ph ph-eye"></i></button></span>' +
-    '</div>' +
-    '<p class="mpm-valor valor-mascarado" id="mpmValor">' +
-    _mobEsc(_mobPatFmt(total)) +
-    '</p><p class="mpm-delta" id="mpmDelta"></p><p class="mpm-quando" id="mpmQuando">' +
-    _mobEsc(quando) +
-    '</p>' +
-    nota +
-    (g.svg
-      ? '<div class="mpm-graf" id="mpmGraf" role="img" aria-label="Evolução do patrimônio: arraste para ver cada mês">' +
-        g.svg +
-        '</div><div class="mpm-periodos" role="group" aria-label="Período">' +
-        periodos +
-        '</div>'
-      : '') +
-    _mobPatMudouHtml() +
-    (partes.length
-      ? '<section class="mpm-comp"><h2 class="mi-h2">Do que ele é feito</h2><div class="mi-card mpm-comp-card"><div class="mc-barra" aria-hidden="true">' +
-        barra +
-        '</div><div class="mpm-chips mpm-lista">' +
-        chips +
-        '</div></div></section>'
-      : '') +
-    _mobPatFolegoHtml(d.folego);
-  _mobPatEncaixarBlocos();
-  _mobPatTitulo(total, quando, delta);
-  if (g.svg) _mobPatLigarScrub(serie, g, total, quando, delta);
+  const mes = MOB_PAT_MESES_LONGOS[h.getMonth()];
+  let txt =
+    'Só em ' +
+    mes +
+    ', até hoje: <b class="valor-mascarado ' +
+    (m1.total > 0.5 ? 'pos' : m1.total < -0.5 ? 'neg' : 'neu') +
+    '">' +
+    _mobEsc(_mobPatS(m1.total)) +
+    '</b>.';
+  if (entra > 0.005 || sai > 0.005) {
+    const partes = [];
+    if (entra > 0.005)
+      partes.push('entrar <b class="valor-mascarado">' + _mobEsc(_mobPatR(entra)) + '</b>');
+    if (sai > 0.005)
+      partes.push('sair <b class="valor-mascarado">' + _mobEsc(_mobPatR(sai)) + '</b>');
+    txt += ' O mês ainda não fechou: falta ' + partes.join(' e ') + ' do que está lançado.';
+  }
+  return (
+    '<div class="mpp-mes"><p>' +
+    txt +
+    '</p><button type="button" class="mi-link" onclick="mobPatVerMes()">Ver o mês <i class="ph ph-caret-right" aria-hidden="true"></i></button></div>'
+  );
 }
 
-/** Arrastar o dedo no gráfico mostra o patrimônio de cada mês no título. */
+function mobPatVerMes() {
+  mobFolhaFechar();
+  mobIrPara('controle');
+  if (typeof linIrPara === 'function') linIrPara('extrato');
+}
+
+function _mobPatDegrau(sinal, rotulo, valor, cls, forte) {
+  return (
+    '<div class="mpp-degrau' +
+    (forte ? ' forte' : '') +
+    '"><span class="mpp-degrau-s" aria-hidden="true">' +
+    sinal +
+    '</span><span>' +
+    rotulo +
+    '</span><b class="valor-mascarado' +
+    (cls ? ' ' + cls : '') +
+    '">' +
+    _mobEsc(valor) +
+    '</b></div>'
+  );
+}
+
+/** Folha "Por que mudou?": o gráfico grande, a escada e o mês aberto. */
+function mobPatMudou() {
+  const serie = _mobPatSerieVisivel();
+  const m =
+    serie.length > 1 && typeof mpMudancaDoMes === 'function'
+      ? mpMudancaDoMes(_mobPat.serie, serie.length - 1)
+      : null;
+  const seg =
+    '<div class="pg-seg mpp-seg" role="group" aria-label="Período">' +
+    MOB_PAT_PERIODOS.map(
+      (p) =>
+        '<button type="button" aria-pressed="' +
+        (_mobPat.periodo === p[0]) +
+        '" onclick="mobPatPeriodo(' +
+        p[0] +
+        ')">' +
+        p[1] +
+        '</button>'
+    ).join('') +
+    '</div>';
+  if (!m) {
+    _mobPatFolhaAbrir(
+      _mobPatCabFolha('Por que mudou?', 'Ainda não há um mês fechado para comparar.') + seg,
+      'Por que mudou?',
+      'mudou'
+    );
+    return;
+  }
+  const g = _mobPatGraficoGrande(serie);
+  const rot = _mobPatRotuloPeriodo(serie);
+  const frase =
+    rot.charAt(0).toUpperCase() +
+    rot.slice(1) +
+    ', o que você tem foi de <b class="valor-mascarado">' +
+    _mobEsc(_mobPatR(m.de.total)) +
+    '</b> para <b class="valor-mascarado">' +
+    _mobEsc(_mobPatR(m.ate.total)) +
+    '</b>.' +
+    (Number(_mobPat.dados && _mobPat.dados.divida) > 0.005
+      ? ' É o que você tem, sem tirar as dívidas: o app não guarda quanto você devia em cada mês.'
+      : '');
+  const sinal = (v) => (v < -0.005 ? '−' : '+');
+  const cls = (v) => (v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '');
+  const fmtAbs = (v) => _mobPatFmt(Math.abs(v));
+  const degraus =
+    _mobPatDegrau('·', 'Em ' + _mobPatRotuloMes(m.de) + ', você tinha', _mobPatFmt(m.de.total)) +
+    _mobPatDegrau(
+      sinal(m.contas),
+      m.contas < -0.005 ? 'saiu das contas mais do que entrou' : 'sobrou nas contas',
+      fmtAbs(m.contas),
+      cls(m.contas)
+    ) +
+    _mobPatDegrau(
+      sinal(m.valorizacao),
+      m.valorizacao < -0.005 ? 'os investimentos perderam' : 'rendeu nos investimentos',
+      fmtAbs(m.valorizacao),
+      cls(m.valorizacao)
+    ) +
+    (Math.abs(m.bens) > 0.005
+      ? _mobPatDegrau(sinal(m.bens), 'os bens mudaram de valor', fmtAbs(m.bens), cls(m.bens))
+      : '') +
+    _mobPatDegrau('=', 'hoje', _mobPatFmt(m.ate.total), '', true);
+  const html =
+    _mobPatCabFolha('Por que mudou?') +
+    seg +
+    '<p class="mf-txt mpp-mudou-frase">' +
+    frase +
+    '</p>' +
+    (g.svg
+      ? '<div class="mpp-graf-caixa"><p class="mpp-leitura" aria-live="polite"><span id="mpmQuando"></span> <b id="mpmValor" class="valor-mascarado"></b> <span id="mpmDelta" class="mpm-delta"></span></p><div class="mpp-graf" id="mpmGraf" role="img" aria-label="Evolução do que você tem: arraste para ver cada mês">' +
+        g.svg +
+        '</div></div>'
+      : '') +
+    '<div class="mpp-escada">' +
+    degraus +
+    '</div>' +
+    _mobPatMesAbertoHtml();
+  _mobPatFolhaAbrir(html, 'Por que mudou?', 'mudou');
+  _mobPatTitulo(m.ate.total, 'Hoje:', null);
+  if (g.svg) _mobPatLigarScrub(serie, g, m.ate.total, 'Hoje:', null);
+}
+
+/** Arrastar o dedo no gráfico mostra o patrimônio de cada mês acima dele. */
 function _mobPatLigarScrub(serie, g, total, quando, delta) {
   const caixa = document.getElementById('mpmGraf');
   if (!caixa) return;
@@ -2704,7 +3137,7 @@ function _mobPatLigarScrub(serie, g, total, quando, delta) {
     const ant = i > 0 ? serie[i - 1] : null;
     _mobPatTitulo(
       serie[i].total,
-      'Fim de ' + _mobPatRotuloMes(serie[i]) + (i === serie.length - 1 ? ' (hoje)' : ''),
+      i === serie.length - 1 ? 'Hoje:' : 'Fim de ' + _mobPatRotuloMes(serie[i]) + ':',
       ant ? _mobPatDelta(serie[i].total, ant.total, _mobPatRotuloMes(ant)) : null
     );
   };
@@ -2733,118 +3166,761 @@ function _mobPatLigarScrub(serie, g, total, quando, delta) {
   caixa.addEventListener('pointerleave', soltar);
 }
 
-/** Por que mudou, em três linhas: contas, valorização e bens (mpMudancaDoMes). */
-function _mobPatMudouHtml() {
-  // Um período só na tela: o do gráfico (1M … Tudo). Havia um seletor próprio
-  // (Mês/12M) e os dois números de variação não batiam.
-  const meses = Math.max(1, _mobPatSerieVisivel().length - 1);
-  const m = typeof mpMudancaDoMes === 'function' ? mpMudancaDoMes(_mobPat.serie, meses) : null;
-  if (!m) return '';
-  const num = (v) =>
-    '<b class="valor-mascarado ' +
-    (Math.abs(v) < 0.005 ? 'neu' : v > 0 ? 'pos' : 'neg') +
-    '">' +
-    (v > 0.005 ? '+' : v < -0.005 ? '−' : '') +
-    _mobEsc(_mobPatFmt(Math.abs(v))) +
-    '</b>';
-  const linhas = [
-    ['Sobrou nas contas', m.contas],
-    ['Valorização dos investimentos', m.valorizacao],
-    ['Bens', m.bens],
-  ].filter((l, i) => i === 0 || Math.abs(l[1]) > 0.005);
-  return (
-    '<section class="mpm-mudou"><div class="mi-tit-linha"><h2 class="mi-h2">Por que mudou</h2>' +
-    '</div><div class="mpm-mudou-sub"><span class="mpm-mudou-tot">' +
-    num(m.total) +
-    ' desde ' +
-    _mobEsc(_mobPatRotuloMes(m.de)) +
-    '</span></div><div class="mi-card mpm-mudou-lista">' +
-    linhas.map((l) => '<div><span>' + l[0] + '</span>' + num(l[1]) + '</div>').join('') +
-    '</div></section>'
+// ── O que você deve? ───────────────────────────────────────
+
+/** As dívidas de hoje (mpDividas), com o bem e se a parcela está lançada. */
+function _mobPatDividas() {
+  const d = _mobPat.dados || {};
+  const dv = d.dividas || { bens: [], cartoes: [], total: Number(d.divida) || 0 };
+  const bens = (dv.bens || [])
+    .map((x) => {
+      const b = typeof obterBem === 'function' ? obterBem(x.bemId) : null;
+      return Object.assign({}, x, {
+        bem: b,
+        fin: b && b.financiamento,
+        fora: b && typeof bemParcelaFora === 'function' ? bemParcelaFora(b) : null,
+      });
+    })
+    .sort((a, b) => b.valor - a.valor);
+  return {
+    total: Number(dv.total) || 0,
+    bens,
+    cartoes: dv.cartoes || [],
+    avisos: bens.filter((x) => x.fora).length,
+  };
+}
+
+function _mobPatTaxa(fin) {
+  const i =
+    typeof finResolverTaxa === 'function'
+      ? finResolverTaxa(fin).taxaMensal
+      : Number(fin && fin.taxaMensal) || 0;
+  return i > 0 ? (i * 100).toFixed(2).replace('.', ',') + '% ao mês' : '';
+}
+
+function mobPatDeve() {
+  const dv = _mobPatDividas();
+  if (dv.total <= 0.005) {
+    _mobPatFolhaAbrir(
+      _mobPatCabFolha(
+        'O que você deve?',
+        'Nada: nenhum financiamento e nenhuma fatura em aberto. Um financiamento entra aqui quando você o informa no cadastro do bem.'
+      ) + '<button type="button" class="mf-btn2" onclick="mobFolhaFechar()">Pronto</button>',
+      'O que você deve?',
+      'deve'
+    );
+    return;
+  }
+  const maior = dv.bens[0];
+  let frase = '<b class="valor-mascarado">' + _mobEsc(_mobPatR(dv.total)) + '</b>.';
+  if (maior && maior.bem) {
+    const fim = maior.fin ? bemQuitacao(maior.fin.parcelasRestantes) : null;
+    const parte = maior.valor / dv.total;
+    if (parte >= 0.5)
+      frase +=
+        (parte >= 0.8 ? ' Quase tudo é ' : ' A maior parte é ') +
+        'o financiamento de ' +
+        _mobEsc(maior.bem.nome) +
+        (fim ? ', que acaba em ' + _mobPatMesCurto(fim) : '') +
+        '.';
+  }
+  const linhas = dv.bens
+    .map((x) => {
+      const n = x.fin ? Math.round(Number(x.fin.parcelasRestantes) || 0) : 0;
+      const parcela =
+        x.fin && typeof bemParcelaDoContrato === 'function' ? bemParcelaDoContrato(x.fin) : 0;
+      const sub = [
+        n && parcela > 0
+          ? n + (n === 1 ? ' parcela de ' : ' parcelas de ') + _mobPatR(parcela)
+          : '',
+        x.fin ? _mobPatTaxa(x.fin) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const id = _mobEsc(String(x.bemId));
+      return (
+        '<button type="button" class="mpp-lin" data-bem="' +
+        id +
+        '" onclick="mobPatBem(this.dataset.bem)"><span class="mpp-lin-nm"><b>' +
+        _mobEsc(x.nome) +
+        '</b><small>' +
+        _mobEsc(sub) +
+        '</small></span><span class="mpp-lin-vl valor-mascarado">' +
+        _mobEsc(_mobPatFmt(x.valor)) +
+        '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
+        (n > 0
+          ? '<button type="button" class="ln-bt mpp-bt-larga" data-bem="' +
+            id +
+            '" onclick="mobPatCarro(this.dataset.bem)">E se eu adiantar?</button>'
+          : '')
+      );
+    })
+    .join('');
+  const faturas = dv.cartoes
+    .map(
+      (c) =>
+        '<button type="button" class="mpp-lin" data-cartao="' +
+        _mobEsc(String(c.cartaoId)) +
+        '" onclick="mobPatFatura(this.dataset.cartao)"><span class="mpp-lin-nm"><b>Fatura · ' +
+        _mobEsc(c.nome) +
+        '</b><small>em aberto</small></span><span class="mpp-lin-vl valor-mascarado">' +
+        _mobEsc(_mobPatFmt(c.valor)) +
+        '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'
+    )
+    .join('');
+  const avisos = dv.bens
+    .filter((x) => x.fora)
+    .map(
+      (x) =>
+        '<div class="mpp-sug"><p><b>A parcela de ' +
+        _mobEsc(_mobPatR(x.fora.parcela)) +
+        ' de ' +
+        _mobEsc(x.bem.nome) +
+        ' não está nos lançamentos.</b> Sem ela, Próximos meses mostra sobra a mais.</p><button type="button" class="ln-bt" data-bem="' +
+        _mobEsc(String(x.bemId)) +
+        '" onclick="mobPatLancarParcela(this.dataset.bem)">Lançar como conta fixa</button></div>'
+    )
+    .join('');
+  _mobPatFolhaAbrir(
+    _mobPatCabFolha('O que você deve?', frase) +
+      '<div class="mpp-lista">' +
+      linhas +
+      faturas +
+      '</div>' +
+      avisos,
+    'O que você deve?',
+    'deve'
   );
 }
 
-/** Fôlego em faixa que desliza: liquidez, reserva em meses e proventos. */
-function _mobPatFolegoHtml(f) {
-  if (!f) return '';
-  const cartoes = [
-    [
-      'Disponível em 1 dia',
-      '<b class="valor-mascarado">' + _mobEsc(_mobPatFmt(f.disponivel)) + '</b>',
-      f.pctDisponivel == null
-        ? 'contas, ações e FIIs'
-        : Math.round(f.pctDisponivel) + '% do que você tem',
-    ],
-  ];
-  if (f.reservaMeses != null)
-    cartoes.push([
-      'Reserva cobre',
-      '<b>' + f.reservaMeses.toFixed(1).replace('.', ',') + ' meses</b>',
-      'do seu gasto médio',
-    ]);
-  if (f.proventos)
-    cartoes.push([
-      'Proventos 12 meses',
-      '<b class="valor-mascarado">' + _mobEsc(_mobPatFmt(f.proventos.total)) + '</b>',
-      'previstos',
-    ]);
+function mobPatBem(id) {
+  mobFolhaFechar();
+  if (typeof bemPainelAbrir === 'function') bemPainelAbrir(id);
+}
+
+function mobPatFatura(id) {
+  mobFolhaFechar();
+  if (typeof abrirFaturas === 'function') abrirFaturas(id, 'atual');
+}
+
+// ── E se eu adiantar? ──────────────────────────────────────
+
+/** 2, 5 e 10 mil para uma dívida de 21 mil: valores redondos até ~60% do saldo. */
+function _mobPatValoresAntecipar(sd) {
+  const base = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
+  let v = base.filter((x) => x <= sd * 0.6);
+  if (v.length > 3) v = v.slice(-3);
+  if (!v.length) v = [Math.max(100, Math.round((sd * 0.5) / 100) * 100)];
+  return v;
+}
+
+function _mobPatCarroAlvo(bemId) {
+  const dv = _mobPatDividas();
+  const lista = dv.bens.filter((x) => x.fin && Number(x.fin.parcelasRestantes) > 0);
+  return bemId ? lista.find((x) => String(x.bemId) === String(bemId)) : lista[0];
+}
+
+/** Quanto os investimentos renderam por mês nos últimos 12 meses (ou null). */
+function _mobPatRendimentoMensal() {
+  const s = _mobPat.serie || [];
+  if (s.length < 13 || typeof mpMudancaDoMes !== 'function') return null;
+  const m = mpMudancaDoMes(s, 12);
+  if (!m) return null;
+  const medio = (m.de.investido + m.ate.investido) / 2;
+  if (!(medio > 1000)) return null;
+  const ano = m.valorizacao / medio;
+  if (ano <= -1) return null;
+  return Math.pow(1 + ano, 1 / 12) - 1;
+}
+
+function _mobPatCarroResHtml(alvo) {
+  const c = _mobPat.carro;
+  const fin = alvo.fin;
+  const sd = Number(fin.saldoDevedor) || 0;
+  const n = Math.round(Number(fin.parcelasRestantes) || 0);
+  const sim =
+    c.extra > 0 && typeof finSimularAmortizacao === 'function'
+      ? finSimularAmortizacao(fin, Math.min(c.extra, sd))
+      : null;
+  if (!sim) return '<p class="mf-txt">Escolha quanto adiantar.</p>';
+  const kv = (r, v) => '<div class="mpp-kv"><span>' + r + '</span><span>' + v + '</span></div>';
+  const fimAntes = bemQuitacao(n);
+  let res = '';
+  if (sim.quitou) {
+    res =
+      kv('Quita o financiamento', '<b>hoje</b>') +
+      kv(
+        'Juros que deixa de pagar',
+        '<b class="pos valor-mascarado">≈ ' + _mobEsc(_mobPatR(sim.jurosAtuais)) + '</b>'
+      );
+  } else if (c.modo === 'prazo') {
+    const fim = bemQuitacao(sim.prazo.parcelas);
+    const antes = sim.prazo.parcelasReduzidas;
+    res =
+      kv(
+        'Acaba em',
+        '<b>' +
+          (fim ? _mobPatMesCurto(fim) : '—') +
+          '</b>' +
+          (antes > 0 ? ', ' + antes + (antes === 1 ? ' mês antes' : ' meses antes') : '')
+      ) +
+      kv('Parcelas que faltam', '<b>' + sim.prazo.parcelas + '</b>, eram ' + n) +
+      kv(
+        'Juros que deixa de pagar',
+        '<b class="pos valor-mascarado">≈ ' + _mobEsc(_mobPatR(sim.prazo.economia)) + '</b>'
+      );
+  } else {
+    res =
+      kv(
+        'Parcela nova',
+        '<b class="valor-mascarado">' +
+          _mobEsc(_mobPatFmt(sim.parcela.novaParcela)) +
+          '</b>, era ' +
+          _mobEsc(_mobPatR(bemParcelaDoContrato(fin)))
+      ) +
+      kv('Acaba em', '<b>' + (fimAntes ? _mobPatMesCurto(fimAntes) : '—') + '</b>, igual') +
+      kv(
+        'Juros que deixa de pagar',
+        '<b class="pos valor-mascarado">≈ ' + _mobEsc(_mobPatR(sim.parcela.economia)) + '</b>'
+      );
+  }
+  // De onde sai e o que isso faz com a reserva.
+  let efeito = '';
+  const contas = typeof contasComSaldo === 'function' ? contasComSaldo() : [];
+  const sel = contas.find((x) => x.conta.id === c.contaId);
+  if (sel) {
+    efeito =
+      'Sai de ' +
+      _mobEsc(sel.conta.nome) +
+      ', que fica com <b class="valor-mascarado">' +
+      _mobEsc(_mobPatR(sel.saldo - Math.min(c.extra, sd))) +
+      '</b>.';
+    const f = (_mobPat.dados && _mobPat.dados.folego) || {};
+    const saldoParte = (f.reservaPartes || []).find((p) => p.chave === 'saldo' && p.conta);
+    if (saldoParte && f.custoMedio > 0 && f.reservaMeses != null) {
+      const novo =
+        (f.reservaValor - Math.min(Math.min(c.extra, sd), saldoParte.valor)) / f.custoMedio;
+      efeito +=
+        ' A reserva cai de ' +
+        _mobPatMeses(f.reservaMeses) +
+        ' para ' +
+        _mobPatMeses(Math.max(0, novo)) +
+        '.';
+    }
+  }
+  const rend = _mobPatRendimentoMensal();
+  const i = Number(fin.taxaMensal) || 0;
+  const comparar =
+    rend != null && i > 0
+      ? '<p class="mpp-nota">Para comparar: o financiamento cobra ' +
+        (i * 100).toFixed(2).replace('.', ',') +
+        '% ao mês; seus investimentos renderam ' +
+        (rend * 100).toFixed(2).replace('.', ',') +
+        '% ao mês nos últimos 12 meses.</p>'
+      : '';
   return (
-    '<section class="mpm-folego" aria-label="Fôlego">' +
-    cartoes
+    '<div class="mpp-res">' +
+    res +
+    '</div>' +
+    (efeito ? '<p class="mf-txt">' + efeito + '</p>' : '') +
+    comparar
+  );
+}
+
+function _mobPatCarroBotao() {
+  const c = _mobPat.carro;
+  return c.extra > 0 ? 'Registrar antecipação de ' + _mobPatR(c.extra) : 'Registrar antecipação';
+}
+
+/** Folha "E se eu adiantar?": a simulação do painel do bem, com o efeito no caixa. */
+function mobPatCarro(bemId) {
+  const alvo = _mobPatCarroAlvo(bemId);
+  if (!alvo) return mobPatDeve();
+  const c = _mobPat.carro;
+  if (String(c.bemId) !== String(alvo.bemId)) {
+    c.bemId = alvo.bemId;
+    c.extra = 0;
+    c.modo = 'prazo';
+    c.outro = false;
+    c.contaId = null;
+  }
+  const fin = alvo.fin;
+  const sd = Number(fin.saldoDevedor) || 0;
+  const n = Math.round(Number(fin.parcelasRestantes) || 0);
+  const vals = _mobPatValoresAntecipar(sd);
+  if (!(c.extra > 0) && !c.outro) c.extra = vals[Math.min(1, vals.length - 1)];
+  const contas = typeof contasComSaldo === 'function' ? contasComSaldo() : [];
+  if (!c.contaId && contas.length) c.contaId = contas[0].conta.id;
+  const fim = bemQuitacao(n);
+  const parcela = typeof bemParcelaDoContrato === 'function' ? bemParcelaDoContrato(fin) : 0;
+  const txt =
+    'Você deve <b class="valor-mascarado">' +
+    _mobEsc(_mobPatR(sd)) +
+    '</b> de ' +
+    _mobEsc(alvo.bem ? alvo.bem.nome : 'financiamento') +
+    '. Faltam ' +
+    n +
+    (n === 1 ? ' parcela' : ' parcelas') +
+    (parcela > 0 ? ' de ' + _mobEsc(_mobPatR(parcela)) : '') +
+    (fim ? ', a última em ' + _mobPatMesCurto(fim) : '') +
+    '.';
+  const chips =
+    '<div class="mpp-vals" role="group" aria-label="Quanto adiantar">' +
+    vals
       .map(
-        (c) =>
-          '<div class="mpm-fol"><small>' +
-          c[0] +
-          '</small>' +
-          c[1] +
-          '<span>' +
-          c[2] +
-          '</span></div>'
+        (v) =>
+          '<button type="button" aria-pressed="' +
+          (!c.outro && c.extra === v) +
+          '" onclick="mobPatCarroValor(' +
+          v +
+          ')">' +
+          _mobEsc(_mobPatR(v)) +
+          '</button>'
       )
       .join('') +
-    '</section>'
+    '<button type="button" aria-pressed="' +
+    c.outro +
+    '" onclick="mobPatCarroOutro()">Outro</button></div>';
+  const campo = c.outro
+    ? '<label class="mf-campo">Quanto<span class="mf-campo-caixa"><span>R$</span><input type="text" inputmode="decimal" id="mppCarroValor" autocomplete="off" value="' +
+      (c.extra > 0 ? _mobEsc(c.extra.toLocaleString('pt-BR', { minimumFractionDigits: 2 })) : '') +
+      '" oninput="mobPatCarroDigitar(this.value)"></span></label>'
+    : '';
+  const seg =
+    '<div class="pg-seg mpp-seg" role="group" aria-label="O que diminuir"><button type="button" aria-pressed="' +
+    (c.modo === 'prazo') +
+    '" onclick="mobPatCarroModo(\'prazo\')">Menos parcelas</button><button type="button" aria-pressed="' +
+    (c.modo === 'parcela') +
+    '" onclick="mobPatCarroModo(\'parcela\')">Parcela menor</button></div>';
+  const conta = contas.length
+    ? '<label class="mf-campo">Sai de<select onchange="mobPatCarroConta(this.value)">' +
+      contas
+        .map(
+          (x) =>
+            '<option value="' +
+            _mobEsc(x.conta.id) +
+            '"' +
+            (x.conta.id === c.contaId ? ' selected' : '') +
+            '>' +
+            _mobEsc(x.conta.nome + ' · saldo ' + _mobPatFmt(x.saldo)) +
+            '</option>'
+        )
+        .join('') +
+      '</select></label>'
+    : '';
+  const html =
+    _mobPatCabFolha('E se eu adiantar?', txt) +
+    chips +
+    campo +
+    seg +
+    conta +
+    '<div id="mppCarroRes" class="mpp-carro-res">' +
+    _mobPatCarroResHtml(alvo) +
+    '</div><p class="mpp-nota">Estimativa pela taxa do contrato. O valor exato vem do banco.</p>' +
+    '<button type="button" class="mf-btn1" id="mppCarroBtn" onclick="mobPatCarroRegistrar()"' +
+    (c.extra > 0 ? '' : ' disabled') +
+    '>' +
+    _mobEsc(_mobPatCarroBotao()) +
+    '</button><button type="button" class="mf-btn2" onclick="mobPatDeve()">Voltar</button>';
+  const painel = _mobPatFolhaAbrir(html, 'E se eu adiantar?', 'carro');
+  if (c.outro && painel) {
+    const inp = painel.querySelector('#mppCarroValor');
+    if (inp && document.activeElement !== inp) setTimeout(() => inp.focus(), 60);
+  }
+}
+
+function mobPatCarroValor(v) {
+  _mobPat.carro.extra = Number(v) || 0;
+  _mobPat.carro.outro = false;
+  mobPatCarro(_mobPat.carro.bemId);
+}
+
+function mobPatCarroOutro() {
+  _mobPat.carro.outro = true;
+  _mobPat.carro.extra = 0;
+  mobPatCarro(_mobPat.carro.bemId);
+}
+
+function mobPatCarroModo(m) {
+  _mobPat.carro.modo = m === 'parcela' ? 'parcela' : 'prazo';
+  mobPatCarro(_mobPat.carro.bemId);
+}
+
+/** Só o resultado e o botão mudam enquanto se digita (o campo não perde o foco). */
+function _mobPatCarroAtualizar() {
+  const alvo = _mobPatCarroAlvo(_mobPat.carro.bemId);
+  const res = document.getElementById('mppCarroRes');
+  const bt = document.getElementById('mppCarroBtn');
+  if (alvo && res) res.innerHTML = _mobPatCarroResHtml(alvo);
+  if (bt) {
+    bt.textContent = _mobPatCarroBotao();
+    bt.disabled = !(_mobPat.carro.extra > 0);
+  }
+}
+
+function mobPatCarroDigitar(txt) {
+  const v = typeof parseBRL === 'function' ? parseBRL(txt) : Number(String(txt).replace(',', '.'));
+  _mobPat.carro.extra = v > 0 ? v : 0;
+  _mobPatCarroAtualizar();
+}
+
+function mobPatCarroConta(id) {
+  _mobPat.carro.contaId = id || null;
+  _mobPatCarroAtualizar();
+}
+
+function mobPatCarroRegistrar() {
+  const c = _mobPat.carro;
+  if (!(c.extra > 0) || typeof bemRegistrarAntecipacao !== 'function') return;
+  const id = c.bemId;
+  const r = bemRegistrarAntecipacao(id, c.extra, c.modo, c.contaId);
+  if (!r) {
+    if (typeof mostrarToast === 'function')
+      mostrarToast('Não deu para registrar a antecipação.', 'erro');
+    return;
+  }
+  c.extra = 0;
+  c.outro = false;
+  mobFolhaFechar();
+  if (typeof bemAntecipacaoRegistrada === 'function') bemAntecipacaoRegistrada(id, r, null);
+}
+
+// ── Lançar a parcela como conta fixa ───────────────────────
+
+function mobPatLancarParcela(bemId) {
+  const b = typeof obterBem === 'function' ? obterBem(bemId) : null;
+  const fora = b && typeof bemParcelaFora === 'function' ? bemParcelaFora(b) : null;
+  if (!fora) return mobPatDeve();
+  _mobPat.lancar.bemId = bemId;
+  const h = new Date();
+  const ini = new Date(h.getFullYear(), h.getMonth() + 1, 1);
+  const fim = bemQuitacao(fora.parcelas);
+  const contas = typeof contasComSaldo === 'function' ? contasComSaldo() : [];
+  const todas = typeof contasAtivas === 'function' ? contasAtivas() : [];
+  const padrao = contas.length ? contas[0].conta.id : todas.length ? todas[0].id : '';
+  const campoConta = todas.length
+    ? '<label class="mf-campo">Sai de<select id="mppLancConta">' +
+      todas
+        .map(
+          (c) =>
+            '<option value="' +
+            _mobEsc(c.id) +
+            '"' +
+            (c.id === padrao ? ' selected' : '') +
+            '>' +
+            _mobEsc(c.nome) +
+            '</option>'
+        )
+        .join('') +
+      '</select></label>'
+    : '<label class="mf-campo">Banco<input type="text" id="mppLancBanco" data-sem-foco autocomplete="off" placeholder="Ex.: Itaú"></label>';
+  const n = fora.parcelas;
+  const html =
+    _mobPatCabFolha(
+      'Lançar a parcela',
+      n +
+        (n === 1 ? ' parcela' : ' parcelas') +
+        ' de <b class="valor-mascarado">' +
+        _mobEsc(_mobPatFmt(fora.parcela)) +
+        '</b>, uma por mês, de ' +
+        _mobPatMesCurto(ini) +
+        (fim && n > 1 ? ' a ' + _mobPatMesCurto(fim) : '') +
+        '. Entram nas contas fixas e em Próximos meses.'
+    ) +
+    '<label class="mf-campo">Vence todo dia<input type="number" id="mppLancDia" data-sem-foco min="1" max="31" step="1" inputmode="numeric" value="10"></label>' +
+    campoConta +
+    '<button type="button" class="mf-btn1" onclick="mobPatLancarParcelaConfirmar()">Lançar ' +
+    n +
+    (n === 1 ? ' parcela' : ' parcelas') +
+    '</button><button type="button" class="mf-btn2" onclick="mobPatDeve()">Voltar</button>';
+  _mobPatFolhaAbrir(html, 'Lançar a parcela', 'lancar');
+}
+
+function mobPatLancarParcelaConfirmar() {
+  const id = _mobPat.lancar.bemId;
+  const dia = Number((document.getElementById('mppLancDia') || {}).value) || 10;
+  const contaId = (document.getElementById('mppLancConta') || {}).value || '';
+  const banco = ((document.getElementById('mppLancBanco') || {}).value || '').trim();
+  if (!contaId && !banco) {
+    if (typeof mostrarToast === 'function')
+      mostrarToast('Diga de qual banco sai a parcela.', 'erro');
+    return;
+  }
+  const r =
+    typeof bemLancarParcelas === 'function'
+      ? bemLancarParcelas(id, { dia: dia, contaId: contaId, banco: banco })
+      : null;
+  if (!r) {
+    if (typeof mostrarToast === 'function')
+      mostrarToast('Não deu para lançar as parcelas.', 'erro');
+    return;
+  }
+  mobFolhaFechar();
+  const redesenhar = () => {
+    if (typeof renderMeuPatrimonio === 'function') renderMeuPatrimonio(true);
+    if (typeof atualizarTelaControle === 'function') atualizarTelaControle();
+  };
+  redesenhar();
+  const msg =
+    r.ids.length +
+    (r.ids.length === 1 ? ' parcela lançada' : ' parcelas lançadas') +
+    ' como conta fixa.';
+  const desfazer = () => {
+    if (typeof bemDesfazerLancarParcelas === 'function') bemDesfazerLancarParcelas(id, r.grupoId);
+    redesenhar();
+    if (typeof mostrarToast === 'function') mostrarToast('Parcelas retiradas.', 'sucesso');
+  };
+  if (typeof mostrarToastDesfazer === 'function') mostrarToastDesfazer(msg, desfazer, 9000);
+  else if (typeof mostrarToast === 'function') mostrarToast(msg, 'sucesso');
+}
+
+// ── Aguenta um imprevisto? ─────────────────────────────────
+
+/** Mês em que a sobra lançada, somada mês a mês, cobre `falta` (ou null). */
+function _mobPatChegaEm(falta) {
+  const a = _mobPatAno();
+  if (!a) return null;
+  let acc = 0;
+  for (let i = 0; i < a.serie.length; i++) {
+    const x = a.serie[i];
+    if (x.vazio) continue;
+    acc += x.sobra;
+    if (acc >= falta) return _mobPatMesCurto(new Date(x.ano, x.mes, 1));
+  }
+  return null;
+}
+
+function mobPatReserva() {
+  const d = _mobPat.dados;
+  if (!d) return;
+  const f = d.folego || {};
+  const negativas = (d.instituicoes || []).filter((x) => !x.reconciliar && x.caixa < -0.005);
+  const partes = (f.reservaPartes || []).map((p) =>
+    p.chave === 'saldo' && negativas.length
+      ? Object.assign({}, p, {
+          sub:
+            '<span class="mpp-amb">' + _mobEsc(negativas[0].nome) + ' no negativo:</span> confira',
+        })
+      : p
   );
+  const escolha =
+    '<h4 class="mpp-h4">O que conta como reserva?</h4>' +
+    (typeof mpReservaEscolhaHtml === 'function' ? mpReservaEscolhaHtml(partes, 'mpp-rv') : '');
+  const disp =
+    f.disponivel != null
+      ? '<p class="mpp-nota">Tudo o que sai em até 1 dia soma <b class="valor-mascarado">' +
+        _mobEsc(_mobPatR(f.disponivel)) +
+        '</b>' +
+        (f.pctDisponivel != null ? ' (' + Math.round(f.pctDisponivel) + '% do que você tem)' : '') +
+        '.</p>'
+      : '';
+  if (f.reservaMeses == null) {
+    _mobPatFolhaAbrir(
+      _mobPatCabFolha(
+        'Aguenta um imprevisto?',
+        'Lance seus gastos por alguns meses: com eles o app sabe quanto custa o seu mês e diz por quanto tempo a reserva segura.'
+      ) +
+        escolha +
+        disp +
+        '<button type="button" class="mf-btn2" onclick="mobFolhaFechar()">Pronto</button>',
+      'Aguenta um imprevisto?',
+      'reserva'
+    );
+    return;
+  }
+  const meta = MOB_PAT_META_RESERVA;
+  const falta = Math.max(0, meta * f.custoMedio - f.reservaValor);
+  const chega = falta > 0.5 ? _mobPatChegaEm(falta) : null;
+  const pct = Math.max(0, Math.min(100, (f.reservaMeses / meta) * 100));
+  const html =
+    _mobPatCabFolha('Aguenta um imprevisto?') +
+    '<p class="mpp-grande">Por <b>' +
+    _mobPatMeses(f.reservaMeses) +
+    '</b> do seu custo médio, de <span class="valor-mascarado">' +
+    _mobEsc(_mobPatR(f.custoMedio)) +
+    '</span> por mês.</p>' +
+    '<div><div class="mpp-medidor" role="img" aria-label="' +
+    _mobPatMeses(f.reservaMeses) +
+    ' de ' +
+    meta +
+    ' meses"><span style="width:' +
+    pct.toFixed(1) +
+    '%"></span></div><div class="mpp-medidor-eixo"><span>0</span><span>' +
+    meta +
+    ' meses</span></div></div>' +
+    '<p class="mf-txt">' +
+    (falta > 0.5
+      ? 'Faltam <b class="valor-mascarado">' +
+        _mobEsc(_mobPatR(falta)) +
+        '</b> para ' +
+        meta +
+        ' meses.' +
+        (chega ? ' Se a sobra dos próximos meses for para a reserva, chega em ' + chega + '.' : '')
+      : 'Passa de ' +
+        meta +
+        ' meses: o que você guardar daqui em diante pode ir para um sonho ou para investimentos.') +
+    '</p>' +
+    escolha +
+    disp +
+    (falta > 0.5
+      ? '<button type="button" class="mf-btn1" onclick="mobPatReservaSonho()">Guardar como sonho</button>'
+      : '') +
+    '<button type="button" class="mf-btn2" onclick="mobFolhaFechar()">Pronto</button>';
+  _mobPatFolhaAbrir(html, 'Aguenta um imprevisto?', 'reserva');
 }
 
-/** Devolve os blocos ao lugar de origem (logo antes de #mpMobFim), na ordem. */
-function _mobPatGuardarBlocos() {
-  const fim = document.getElementById('mpMobFim');
-  if (!fim || !fim.parentNode) return;
-  ['mpMobCarteiras', 'mpMobClasses', 'mpMobProventos', 'mpMobContas', 'mpMobBens'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) fim.parentNode.insertBefore(el, fim);
-  });
+/** "Guardar como sonho": o cadastro de sonho já com o nome, o valor e o prazo. */
+function mobPatReservaSonho() {
+  const f = (_mobPat.dados && _mobPat.dados.folego) || {};
+  const falta = Math.max(0, MOB_PAT_META_RESERVA * (f.custoMedio || 0) - (f.reservaValor || 0));
+  if (!(falta > 0) || typeof abrirCadastroSonho !== 'function') return;
+  mobFolhaFechar();
+  abrirCadastroSonho();
+  const nome = document.getElementById('sonhoNome');
+  if (nome) nome.value = 'Reserva de emergência';
+  const valor = document.getElementById('sonhoValorTotal');
+  if (valor && typeof setValorBRLInput === 'function')
+    setValorBRLInput(valor, Math.ceil(falta / 100) * 100);
+  const cat = document.getElementById('sonhoCategoria');
+  if (cat) cat.value = 'reserva';
+  if (typeof mobSonhoIrPasso === 'function') mobSonhoIrPasso(1);
 }
 
-/** Põe cada bloco dentro do espaço da linha que o abre, se a linha existir. */
-function _mobPatEncaixarBlocos() {
-  const topo = document.getElementById('mpMob');
-  if (!topo || typeof topo.querySelector !== 'function') return;
-  Object.keys(MOB_PAT_BLOCOS).forEach((qual) => {
-    const slot = topo.querySelector('[data-mpm-slot="' + qual + '"]');
-    if (!slot) return; // sem a linha, o bloco fica onde sempre esteve
-    MOB_PAT_BLOCOS[qual].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) slot.appendChild(el);
+// ── E daqui a um ano? ──────────────────────────────────────
+
+/**
+ * Os 12 meses depois deste, como estão lançados: a sobra de cada um (a mesma
+ * conta de Próximos meses — pgProxSerie, com o dia a dia estimado quando ela
+ * estima) e o que vai para investimentos e sonhos. Sem rendimento: o que
+ * render é promessa, não lançamento. null quando não há nada lançado à frente.
+ */
+function _mobPatAno() {
+  if (typeof calcularResumoMes !== 'function') return null;
+  const h = new Date();
+  const meses = [];
+  for (let k = 0; k <= 12; k++) {
+    const dt = new Date(h.getFullYear(), h.getMonth() + k, 1);
+    const r = calcularResumoMes(dt.getMonth(), dt.getFullYear());
+    meses.push({
+      mes: dt.getMonth(),
+      ano: dt.getFullYear(),
+      receita: r.receita,
+      resgate: r.resgate,
+      despesas: r.despFixa + r.despVar + r.cartao,
+      invFixo: r.invFixo,
+      invVar: r.invVar,
+      sonho: r.sonho,
     });
-    const aberto = !!_mobPat.partes[qual];
-    slot.hidden = !aberto;
-    topo.querySelectorAll('[data-mpm-parte="' + qual + '"]').forEach((b) => {
-      b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+  let serie;
+  let contouDia = false;
+  if (typeof pgProxSerie === 'function' && typeof pgTransacoes === 'function') {
+    const normal =
+      typeof pgNormal === 'function'
+        ? pgNormal(pgTransacoes(), meses[0].mes, meses[0].ano, 6)
+        : { qtd: 0, dia: 0 };
+    contouDia = typeof pgContarDia === 'function' && pgContarDia() && normal.qtd > 0;
+    serie = pgProxSerie(meses, pgTransacoes(), {
+      idxHoje: 0,
+      contarDia: contouDia,
+      normalDia: normal.dia,
     });
-  });
+  } else {
+    serie = meses.map((m, i) => {
+      const entra = m.receita + m.resgate;
+      const guardar = m.invFixo + m.invVar + m.sonho;
+      return {
+        mes: m.mes,
+        ano: m.ano,
+        entra,
+        guardar,
+        estimado: 0,
+        vazio: i > 0 && entra <= 0.005 && m.despesas <= 0.005 && guardar <= 0.005,
+        sobra: entra - m.despesas - guardar,
+      };
+    });
+  }
+  const futuros = serie.slice(1);
+  const cheios = futuros.filter((x) => !x.vazio);
+  if (!cheios.length) return null;
+  const ult = cheios[cheios.length - 1];
+  return {
+    serie: futuros,
+    meses: cheios.length,
+    sobra: cheios.reduce((a, x) => a + x.sobra, 0),
+    guardado: cheios.reduce((a, x) => a + x.guardar, 0),
+    estimado: cheios.reduce((a, x) => a + (x.estimado || 0), 0),
+    contouDia,
+    ate: _mobPatMesCurto(new Date(ult.ano, ult.mes, 1)),
+    fim: _mobPatMesCurto(
+      new Date(futuros[futuros.length - 1].ano, futuros[futuros.length - 1].mes, 1)
+    ),
+  };
 }
 
-/** Abre ou fecha, no lugar, o detalhe de uma linha do balanço. */
-function mobPatAbrirParte(qual) {
-  _mobPat.partes[qual] = !_mobPat.partes[qual];
-  _mobPatEncaixarBlocos();
+function mobPatAno() {
+  const a = _mobPatAno();
+  const dv = _mobPatDividas();
+  const kv = (r, v, cls) =>
+    '<div class="mpp-kv"><span>' +
+    r +
+    '</span><b class="valor-mascarado' +
+    (cls ? ' ' + cls : '') +
+    '">' +
+    v +
+    '</b></div>';
+  if (!a) {
+    _mobPatFolhaAbrir(
+      _mobPatCabFolha(
+        'E daqui a um ano?',
+        'Ainda não há nada lançado para os próximos meses. Lance o salário e as contas que se repetem (com "todo mês") e esta conta aparece.'
+      ) + '<button type="button" class="mf-btn2" onclick="mobFolhaFechar()">Pronto</button>',
+      'E daqui a um ano?',
+      'ano'
+    );
+    return;
+  }
+  // A dívida dos financiamentos daqui a 12 meses, pagando as parcelas normais.
+  const fin = dv.bens.filter((x) => x.fin);
+  const hoje = fin.reduce((s, x) => s + (Number(x.fin.saldoDevedor) || 0), 0);
+  const depois =
+    typeof finSaldoDepois === 'function'
+      ? fin.reduce((s, x) => s + finSaldoDepois(x.fin, 12), 0)
+      : null;
+  const foraLanc = dv.bens.filter((x) => x.fora).length > 0;
+  const linhas =
+    kv(
+      'Sobra nas contas',
+      _mobEsc(_mobPatS(a.sobra)),
+      a.sobra > 0.5 ? 'pos' : a.sobra < -0.5 ? 'neg' : ''
+    ) +
+    kv('Guardado em investimentos e sonhos', _mobEsc(_mobPatS(a.guardado)), 'gua') +
+    (hoje > 0.005 && depois != null
+      ? kv('Dívida dos financiamentos', _mobEsc(_mobPatR(hoje)) + ' → ' + _mobEsc(_mobPatR(depois)))
+      : '');
+  const notas = ['Sem contar rendimento'];
+  if (a.contouDia && a.estimado > 0.5) notas.push('com o seu dia a dia de costume estimado');
+  if (foraLanc) notas.push('e sem a parcela do financiamento, que não está lançada');
+  const html =
+    _mobPatCabFolha(
+      'E daqui a um ano?',
+      'Se tudo seguir como está lançado, ' +
+        (a.meses >= 12 ? 'em ' + a.fim : 'até ' + a.ate + ' (o que está lançado)') +
+        ':'
+    ) +
+    '<div class="mpp-res">' +
+    linhas +
+    '</div><p class="mpp-nota">' +
+    notas.join(', ').replace(', e sem', ' e sem') +
+    '.</p>' +
+    '<button type="button" class="ln-bt mpp-bt-larga" onclick="mobPatVerProximos()">Ver Próximos meses</button>';
+  _mobPatFolhaAbrir(html, 'E daqui a um ano?', 'ano');
 }
 
-function mobPatIrPara(id) {
-  const el = document.getElementById(id);
-  if (el && typeof el.scrollIntoView === 'function')
-    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+function mobPatVerProximos() {
+  mobFolhaFechar();
+  mobIrPara('controle');
+  if (typeof linIrPara === 'function') linIrPara('projecao');
 }
 
 /** "Caixa R$ X · Investido R$ Y" — o que antes só aparecia ao abrir o cartão. */
@@ -3339,24 +4415,84 @@ document.addEventListener('change', function (e) {
 });
 
 // ------------------------------------------------------------
-// Carteira no celular: a lista de compras do mês
+// Carteira no celular: uma tela só
 // ------------------------------------------------------------
-// O plano do motor (o mesmo objeto que cartRenderizarMotorPlano desenha em
-// colunas) vira uma lista: o que comprar, quanto, e o que já foi comprado.
-// "Comprado" não é uma marca à parte: é a compra registrada de verdade neste
-// mês (historicoCompras). "Registrar compra" abre o formulário de operação
-// de sempre, já com o ativo e a quantidade sugerida, e quem confirma é a
-// pessoa.
-var _mobCart = { plano: null, aberto: null };
+// A resposta do mês (quanto vai para cada classe), as classes contra o alvo
+// do perfil e três perguntas. Cada classe, cada ativo e cada pergunta abre
+// numa folha. O plano é o mesmo objeto que cartRenderizarMotorPlano desenha em
+// colunas no computador; ranking, simulação, critérios, procedência e aviso de
+// risco são os blocos do computador, levados para dentro da folha que os abre
+// e devolvidos ao lugar quando ela fecha (as funções de sempre continuam
+// desenhando neles).
+//
+// "Registrado" não é uma marca à parte: é a compra registrada de verdade neste
+// mês (historicoCompras). "Registrar compra" abre o formulário de operação de
+// sempre, já com o ativo e a quantidade sugerida, e quem confirma é a pessoa.
+var _mobCart = {
+  plano: null,
+  folha: null,
+  classeAtivo: null,
+  edu: false,
+  escolha: null,
+  outro: false,
+};
+
+var MOB_CART_CORES = {
+  rf: 'var(--cor-info)',
+  acao: 'var(--cor-primaria)',
+  fii: 'var(--cor-patrimonio)',
+  cripto: 'var(--cor-cartao)',
+};
+// "este mês vão R$ 1.767, em 6 empresas" / "Sobram R$ 0,45, que não fecham uma ação".
+var MOB_CART_COISA = {
+  rf: ['título', 'títulos', 'uma fração do título'],
+  acao: ['empresa', 'empresas', 'uma ação'],
+  fii: ['fundo', 'fundos', 'uma cota'],
+  cripto: ['moeda', 'moedas', 'uma fração da moeda'],
+};
+var MOB_CART_EDU_PERGUNTA = {
+  rf: 'O que é renda fixa?',
+  acao: 'O que são ações?',
+  fii: 'O que são FIIs?',
+  cripto: 'O que são criptos?',
+};
+// As perguntas do questionário, uma por folha. As opções vêm dos botões do
+// próprio questionário (.cart-q-opt): uma cópia aqui divergiria na primeira
+// mudança de texto.
+var MOB_CART_PERGUNTAS = {
+  tolerancia: {
+    rotulo: 'Num ano ruim, aceita ver cair',
+    titulo: 'Quanto você aceita ver cair num ano ruim?',
+  },
+  objetivo: { rotulo: 'Objetivo', titulo: 'Para que é esse dinheiro?' },
+  prazo: { rotulo: 'Prazo', titulo: 'Quando você vai precisar desse dinheiro?' },
+  patrimonio: { rotulo: 'Já investido', titulo: 'Quanto você já tem investido?' },
+};
+
+function _mobCartClasses() {
+  return typeof MOTOR_CLASSES !== 'undefined' ? MOTOR_CLASSES : ['rf', 'acao', 'fii', 'cripto'];
+}
+
+function _mobCartNome(k) {
+  return (typeof CART_NOMES !== 'undefined' && CART_NOMES[k]) || k;
+}
+
+/** "A", "A e B", "A, B e C". */
+function _mobCartLista(nomes) {
+  if (nomes.length <= 1) return nomes.join('');
+  return nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+}
+
+function _mobCartMes() {
+  return new Date().toLocaleDateString('pt-BR', { month: 'long' });
+}
 
 function _mobCartItens(plano) {
   const lista = [];
-  (typeof MOTOR_CLASSES !== 'undefined' ? MOTOR_CLASSES : ['rf', 'acao', 'fii', 'cripto']).forEach(
-    (classe) => {
-      const c = plano.classes && plano.classes[classe];
-      if (c && Array.isArray(c.itens)) c.itens.forEach((it) => lista.push(it));
-    }
-  );
+  _mobCartClasses().forEach((classe) => {
+    const c = plano && plano.classes && plano.classes[classe];
+    if (c && Array.isArray(c.itens)) c.itens.forEach((it) => lista.push(it));
+  });
   return lista;
 }
 
@@ -3375,218 +4511,1168 @@ function _mobCartCompradoNoMes(ticker) {
   }, 0);
 }
 
+/**
+ * Como a carteira está hoje, por classe — só quando o motor rebalanceou pela
+ * carteira registrada no app. Com o patrimônio digitado no questionário o
+ * motor o divide pelo próprio alvo, e mostrar isso como "hoje" seria inventar.
+ */
+function _mobCartHoje(plano) {
+  if (!plano || plano.origemPatrimonio !== 'carteira' || !plano.patrimonioAtual) return null;
+  const v = plano.patrimonioAtual;
+  let total = 0;
+  _mobCartClasses().forEach((k) => {
+    total += Math.max(0, Number(v[k]) || 0);
+  });
+  if (!(total > 0)) return null;
+  const pct = {};
+  _mobCartClasses().forEach((k) => {
+    pct[k] = (Math.max(0, Number(v[k]) || 0) / total) * 100;
+  });
+  return { total, valores: v, pct };
+}
+
+function _mobCartBarra(rotulo, pcts) {
+  const ks = _mobCartClasses();
+  const aria =
+    (rotulo || 'Divisão') +
+    ': ' +
+    ks.map((k) => _mobCartNome(k) + ' ' + Math.round(pcts[k] || 0) + '%').join(', ');
+  const segs = ks
+    .filter((k) => (pcts[k] || 0) > 0.05)
+    .map(
+      (k) =>
+        '<span style="width:' +
+        Number(pcts[k]).toFixed(2) +
+        '%;background:' +
+        MOB_CART_CORES[k] +
+        '"></span>'
+    )
+    .join('');
+  return (
+    '<div class="mct-bar' +
+    (rotulo ? '' : ' sem-rot') +
+    '">' +
+    (rotulo ? '<span class="mct-bar-rot">' + rotulo + '</span>' : '') +
+    '<span class="mct-bar-trilho" role="img" aria-label="' +
+    _mobEsc(aria) +
+    '">' +
+    segs +
+    '</span></div>'
+  );
+}
+
+/** Pontuados, total e cobertura média do ranking (por classe, se pedida). */
+function _mobCartCobertura(classe) {
+  const r = ((typeof cartMotor !== 'undefined' && cartMotor.ranking) || []).filter(
+    (a) => !classe || a.classe === classe
+  );
+  const pontuados = r.filter((a) => a.score !== null && a.score !== undefined).length;
+  const cobertura = r.length ? r.reduce((s, a) => s + (Number(a.cobertura) || 0), 0) / r.length : 0;
+  return { total: r.length, pontuados, cobertura };
+}
+
+/** "hoje, 09:12" / "em 12/12, 18:40". */
+function _mobCartQuando(ms) {
+  const d = new Date(ms);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const hoje = new Date();
+  if (d.toDateString() === hoje.toDateString()) return 'hoje, ' + hora;
+  return 'em ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ', ' + hora;
+}
+
+/** Classes com dinheiro neste mês que esperam indicadores (valor retido). */
+function _mobCartRetidas(plano) {
+  const C = (plano && plano.classes) || {};
+  return _mobCartClasses().filter(
+    (k) => C[k] && C[k].modo === 'aguardando_dados' && Number(C[k].alvo) > 0.5
+  );
+}
+
+function _mobCartRangeRotulo(range) {
+  const m = (typeof CART_RANGE_MESES !== 'undefined' && CART_RANGE_MESES[range]) || 36;
+  const a = Math.round(m / 12);
+  return a === 1 ? '1 ano' : a + ' anos';
+}
+
+function _mobCartPergunta(fn, titulo, sub, valor) {
+  return (
+    '<button type="button" class="mpp-q" onclick="' +
+    fn +
+    '"><span class="mpp-q-txt"><b>' +
+    titulo +
+    '</b><small>' +
+    sub +
+    '</small></span><span class="mct-q-vl">' +
+    _mobEsc(valor) +
+    '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'
+  );
+}
+
+// ── A tela ─────────────────────────────────────────────────
+
 function mobRenderCarteiraPlano(plano) {
   const el = document.getElementById('cartMobPlano');
   if (!el || !plano) return;
   _mobCart.plano = plano;
-  const itens = _mobCartItens(plano);
-  const nomes = typeof CART_NOMES !== 'undefined' ? CART_NOMES : {};
-  const icones = typeof CART_ICONS !== 'undefined' ? CART_ICONS : {};
-  const cores = {
-    rf: 'var(--cor-info)',
-    acao: 'var(--cor-primaria)',
-    fii: 'var(--cor-patrimonio)',
-    cripto: 'var(--cor-cartao)',
-  };
-  const esc = typeof cartEsc === 'function' ? cartEsc : _mobEsc;
-  const fmt = _mobDreFmt;
-  const mes = new Date().toLocaleDateString('pt-BR', { month: 'long' });
+  el.innerHTML = _mobCartTelaHtml(plano);
+  _mobCartRepintarFolha();
+}
 
-  let comprado = 0;
-  let qtdComprados = 0;
-  const itensComprados = new Set();
-  itens.forEach((it) => {
-    const v = _mobCartCompradoNoMes(it.ticker);
-    if (v > 0.009) {
-      comprado += v;
-      qtdComprados++;
-      itensComprados.add(it.ticker);
-    }
-  });
+function _mobCartTelaHtml(plano) {
+  const ks = _mobCartClasses();
+  const C = plano.classes || {};
+  const R = _mobPatR;
   const aporte = Number(plano.aporte) || 0;
-  const fracComprado = aporte > 0 ? Math.min(1, comprado / aporte) : 0;
+  const mes = _mobCartMes();
+  const hoje = _mobCartHoje(plano);
+  const alvoPct = {};
+  ks.forEach((k) => {
+    alvoPct[k] = C[k] ? Number(C[k].pct) || 0 : 0;
+  });
+  const recebem = ks
+    .filter((k) => C[k] && Number(C[k].alvo) > 0.5)
+    .sort((a, b) => Number(C[b].alvo) - Number(C[a].alvo));
+  const retidas = _mobCartRetidas(plano);
+  // O dinheiro retido não entra na frase: ele espera os indicadores.
+  const compram = recebem.filter((k) => retidas.indexOf(k) < 0);
+  // Classes do perfil que ficaram sem dinheiro por já estarem acima do alvo.
+  const passaram = hoje
+    ? ks.filter((k) => alvoPct[k] > 0 && recebem.indexOf(k) < 0 && hoje.valores[k] > 0)
+    : [];
 
-  // Anel: a fatia de cada classe no aporte.
-  const C = 2 * Math.PI * 48;
-  let acc = 0;
-  const arcos = Object.keys(cores)
+  const num = (v) => '<span class="mct-num valor-mascarado">' + R(v) + '</span>';
+  let frase;
+  if (!recebem.length) frase = 'Nada a aportar este mês';
+  else if (!compram.length) frase = 'Esperando os indicadores';
+  else if (compram.length === 1)
+    frase = num(C[compram[0]].alvo) + ' em ' + _mobCartNome(compram[0]);
+  else if (compram.length === 2)
+    frase =
+      num(C[compram[0]].alvo) +
+      ' em ' +
+      _mobCartNome(compram[0]) +
+      '<br>e ' +
+      num(C[compram[1]].alvo) +
+      ' em ' +
+      _mobCartNome(compram[1]);
+  else
+    frase =
+      num(C[compram[0]].alvo) +
+      ' em ' +
+      _mobCartNome(compram[0]) +
+      '<br>e o resto em ' +
+      _mobCartLista(compram.slice(1).map(_mobCartNome));
+
+  const motivos = [];
+  if (passaram.length)
+    motivos.push(
+      _mobCartLista(passaram.map(_mobCartNome)) +
+        (passaram.length > 1 ? ' já passaram do alvo.' : ' já passou do alvo.')
+    );
+  else if (!hoje && plano.origemPatrimonio !== 'carteira')
+    motivos.push(
+      plano.origemPatrimonio === 'informado'
+        ? 'O aporte segue a divisão do perfil.'
+        : 'Sem investimentos no app ainda: o aporte segue a divisão do perfil.'
+    );
+  const sobra = Number(plano.sobra) || 0;
+  if (sobra >= 0.01 && !retidas.length)
+    motivos.push(
+      'Sobram <span class="mct-mono valor-mascarado">' +
+        _mobEsc(_mobDreFmt(sobra)) +
+        '</span>, que não fecham uma cota.'
+    );
+
+  const barras = hoje
+    ? _mobCartBarra('Hoje', hoje.pct) + _mobCartBarra('Alvo', alvoPct)
+    : _mobCartBarra('Alvo', alvoPct);
+
+  const ordem = recebem.concat(
+    ks.filter((k) => recebem.indexOf(k) < 0 && (alvoPct[k] > 0 || (hoje && hoje.pct[k] >= 0.5)))
+  );
+  const linhas = ordem
     .map((k) => {
-      const c = plano.classes && plano.classes[k];
-      const pct = c ? Number(c.pct) || 0 : 0;
-      if (pct <= 0) return '';
-      const seg =
-        '<circle cx="60" cy="60" r="48" fill="none" stroke="' +
-        cores[k] +
-        '" stroke-width="14" stroke-dasharray="' +
-        ((C * pct) / 100).toFixed(1) +
-        ' ' +
-        C.toFixed(1) +
-        '" stroke-dashoffset="' +
-        (-(C * acc) / 100).toFixed(1) +
-        '"></circle>';
-      acc += pct;
-      return seg;
-    })
-    .join('');
-
-  const grupos = Object.keys(cores)
-    .map((classe) => {
-      const c = plano.classes && plano.classes[classe];
-      if (!c) return '';
-      const aguardando = c.modo === 'aguardando_dados';
-      const lista = c.itens || [];
-      const corpo = aguardando
-        ? '<p class="mcp-vazio">Aguardando indicadores para selecionar os ativos.</p>'
-        : !lista.length
-          ? '<p class="mcp-vazio">' +
-            esc(
-              (typeof cartMotivoSemAlocacao === 'function' &&
-                cartMotivoSemAlocacao(plano, classe)) ||
-                'Sem alocação nesta classe.'
-            ) +
-            '</p>'
-          : lista
-              .map((it) => {
-                const i = itens.indexOf(it);
-                const aberto = _mobCart.aberto === i;
-                const feito = itensComprados.has(it.ticker);
-                const rot =
-                  typeof cartRotuloAtivo === 'function'
-                    ? cartRotuloAtivo(it)
-                    : { codigo: it.ticker };
-                const linha =
-                  typeof cartLinhaSetor === 'function' ? cartLinhaSetor(it).texto : it.nome || '';
-                const score =
-                  it.score === null || it.score === undefined
-                    ? '<span class="mcp-nota sem">—</span>'
-                    : '<span class="mcp-nota" style="background:' +
-                      (typeof cartCorScore === 'function'
-                        ? cartCorScore(it.score)
-                        : 'var(--cor-primaria)') +
-                      '">' +
-                      esc(it.score) +
-                      '</span>';
-                const qtd =
-                  it.quantidade != null && it.unidade
-                    ? '<small>' + esc(motorQtdRotulo(it)) + '</small>'
-                    : '';
-                const detalhe = aberto
-                  ? '<div class="mcp-det"><p>' +
-                    (it.justificativa
-                      ? esc(it.justificativa)
-                      : 'Selecionado entre os mais bem pontuados da classe.') +
-                    (it.trocadoDe
-                      ? ' <b>Trocado por você no lugar de ' + esc(it.trocadoDe) + '.</b>'
-                      : '') +
-                    '</p><div class="mcp-acoes"><button type="button" class="mcp-btn1" onclick="mobCartRegistrar(' +
-                    i +
-                    ')">' +
-                    (feito ? 'Registrar outra compra' : 'Registrar compra') +
-                    '</button><button type="button" class="mcp-btn2" onclick="cartAbrirTroca(\'' +
-                    esc(it.ticker) +
-                    "','" +
-                    esc(it.classe) +
-                    '\')">Trocar</button></div><button type="button" class="mi-link" onclick="mobCartVerRanking(\'' +
-                    esc(it.classe) +
-                    '\')">Ver o ranking da classe <i class="ph ph-caret-right"></i></button></div>'
-                  : '';
-                return (
-                  '<article class="mcp-item' +
-                  (feito ? ' feito' : '') +
-                  (aberto ? ' aberto' : '') +
-                  '"><span class="mcp-chk" role="img" aria-label="' +
-                  (feito ? 'Compra registrada neste mês' : 'Ainda não comprado') +
-                  '"><i class="ph-bold ph-check"></i></span><button type="button" class="mcp-abre" aria-expanded="' +
-                  aberto +
-                  '" onclick="mobCartAbrirItem(' +
-                  i +
-                  ')"><span class="mcp-meio"><span class="mcp-tk"><b>' +
-                  esc(rot.codigo) +
-                  '</b>' +
-                  score +
-                  '</span><small>' +
-                  esc(linha) +
-                  '</small></span><span class="mcp-val"><b class="valor-mascarado">' +
-                  esc(fmt(it.valorInvestido)) +
-                  '</b>' +
-                  qtd +
-                  '</span></button>' +
-                  detalhe +
-                  '</article>'
-                );
-              })
-              .join('');
+      const c = C[k] || {};
+      const tem = Number(c.alvo) > 0.5;
+      const retido = retidas.indexOf(k) >= 0;
+      const sub =
+        (hoje ? Math.round(hoje.pct[k]) + '% hoje · ' : '') +
+        (alvoPct[k] > 0 ? 'alvo ' + alvoPct[k] + '%' : 'fora do perfil') +
+        (retido ? ' · <b>retido</b>' : '');
       return (
-        '<section class="mcp-grupo' +
-        ((Number(c.pct) || 0) === 0 ? ' apagado' : '') +
-        '"><div class="mcp-grupo-cab"><span class="mcp-grupo-nome"><i class="ph ' +
-        (icones[classe] || 'ph-circle') +
-        '" style="color:' +
-        cores[classe] +
-        '"></i>' +
-        esc(nomes[classe] || classe) +
-        '</span><span class="mcp-grupo-meta"><b>' +
-        (Number(c.pct) || 0) +
-        '%</b> · <span class="valor-mascarado">' +
-        esc(fmt(c.alvo)) +
-        '</span></span></div>' +
-        corpo +
-        '</section>'
+        '<button type="button" class="mct-cl" onclick="mobCartClasse(\'' +
+        k +
+        '\')"><span class="mct-cl-txt"><span class="mct-cl-nm"><span class="mct-dot" style="background:' +
+        MOB_CART_CORES[k] +
+        '"></span>' +
+        _mobEsc(_mobCartNome(k)) +
+        '</span><small' +
+        (retido ? ' class="mpp-amb"' : '') +
+        '>' +
+        sub +
+        '</small></span><span class="mct-cl-vl valor-mascarado' +
+        (tem && !retido ? ' pos' : '') +
+        '">' +
+        (tem ? (retido ? '' : '+') + R(c.alvo) : 'R$ 0') +
+        '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'
       );
     })
     .join('');
 
-  const retido = Number(plano.retido) || 0;
-  // Os avisos do motor (por que uma classe ficou retida) vão para "Sobre
-  // estes dados": explicam a procedência, não são a lista de compras.
-  const elAvisos = document.getElementById('cartMobAvisos');
-  if (elAvisos)
-    elAvisos.innerHTML = (plano.avisos || [])
-      .map((a) => '<p><i class="ph ph-info"></i> ' + a + '</p>')
-      .join('');
-  const avisos = '';
+  let pe = '';
+  if (retidas.length) {
+    const retido = Number(plano.retido) || 0;
+    pe =
+      '<div class="mpp-av mct-ret" role="status"><i class="ph-fill ph-warning" aria-hidden="true"></i><span><b>' +
+      _mobEsc(_mobCartLista(retidas.map(_mobCartNome))) +
+      ' sem indicadores agora.</b><small>' +
+      (retido > 0.5
+        ? (retidas.length > 1 || retido > 1.5 ? 'Os ' : 'O ') +
+          '<span class="valor-mascarado">' +
+          R(retido) +
+          '</span> ficam retidos até os indicadores chegarem.'
+        : 'A classe espera os indicadores para escolher os ativos.') +
+      '</small></span><button type="button" class="ln-bt" onclick="cartAtualizarMotor()">Tentar de novo</button></div>';
+  } else {
+    const itens = _mobCartItens(plano);
+    if (itens.length) {
+      let valor = 0;
+      let n = 0;
+      itens.forEach((it) => {
+        const v = _mobCartCompradoNoMes(it.ticker);
+        if (v > 0.009) {
+          valor += v;
+          n++;
+        }
+      });
+      const frac = aporte > 0 ? Math.min(1, valor / aporte) : 0;
+      pe =
+        '<div class="mct-reg"><div class="mct-reg-lin"><span>Registrado em ' +
+        mes +
+        '</span><span><b class="valor-mascarado">' +
+        R(valor) +
+        '</b> · ' +
+        n +
+        ' de ' +
+        itens.length +
+        (itens.length === 1 ? ' compra' : ' compras') +
+        '</span></div><span class="mct-reg-bar" role="img" aria-label="' +
+        (n ? Math.round(frac * 100) + '% do aporte registrado' : 'Nada registrado ainda') +
+        '"><span style="width:' +
+        (frac * 100).toFixed(1) +
+        '%"></span></span></div>';
+    }
+  }
 
+  const resposta =
+    '<section class="mi-card mct-resp"><div class="mct-resp-topo"><p class="mct-perg">Onde colocar os <b class="mct-mono valor-mascarado">' +
+    R(aporte) +
+    '</b> de ' +
+    mes +
+    '?</p><p class="mct-frase">' +
+    frase +
+    '</p>' +
+    (motivos.length ? '<p class="mct-motivo">' + motivos.join('<br>') + '</p>' : '') +
+    '<div class="mct-bars">' +
+    barras +
+    '</div></div><div class="mct-cls">' +
+    linhas +
+    '</div>' +
+    pe +
+    '</section>';
+
+  return resposta + _mobCartPerguntasHtml(plano, retidas);
+}
+
+function _mobCartPerguntasHtml(plano, retidas) {
+  const lente =
+    typeof MOTOR_LENTES !== 'undefined' && typeof cartLenteAtiva === 'function'
+      ? MOTOR_LENTES[cartLenteAtiva()]
+      : null;
+  const nItens = _mobCartItens(plano).length;
+  const capital = typeof cartEstado !== 'undefined' ? cartEstado.capital : plano.aporte;
+  const range = (typeof cartEstado !== 'undefined' && cartEstado.simRange) || '3y';
+  const cob = _mobCartCobertura();
+  const m = typeof cartMotor !== 'undefined' ? cartMotor : {};
+  let sub;
+  if (m.carregando) sub = 'buscando os indicadores…';
+  else if (m.exemplo) sub = 'dados de exemplo da demonstração';
+  else if (retidas.length)
+    sub =
+      '<span class="mpp-amb">' +
+      _mobEsc(_mobCartLista(retidas.map(_mobCartNome))) +
+      ' sem indicadores</span>';
+  else if (m.erro) sub = '<span class="mpp-amb">a busca de hoje falhou</span>';
+  else if (m.buscadoEm) sub = 'indicadores lidos ' + _mobCartQuando(m.buscadoEm);
+  else sub = 'sem dados de mercado agora';
+  return (
+    '<section class="mi-card mpp-qs mct-qs" aria-label="Perguntas sobre a sugestão">' +
+    _mobCartPergunta(
+      'mobCartPorque()',
+      'Por que esses ativos?',
+      (lente ? 'lente ' + _mobEsc(lente.nome) + ' · ' : '') + 'nota em 5 pilares',
+      nItens ? nItens + (nItens === 1 ? ' ativo' : ' ativos') : ''
+    ) +
+    _mobCartPergunta(
+      'mobCartHist()',
+      'Como teria ido?',
+      '<span class="valor-mascarado">' + _mobPatR(capital) + '</span> por mês, contra o CDI',
+      _mobCartRangeRotulo(range)
+    ) +
+    _mobCartPergunta(
+      'mobCartDados()',
+      'De onde vêm os dados?',
+      sub,
+      cob.pontuados ? Math.round(cob.cobertura * 100) + '%' : ''
+    ) +
+    '</section>'
+  );
+}
+
+/**
+ * Cabeçalho: o perfil e o aporte num chip que abre "Seu perfil e o aporte".
+ * Antes de o primeiro plano chegar, a resposta mostra que está buscando.
+ */
+function mobRenderCarteiraCab() {
+  const el = document.getElementById('cartMobCab');
+  if (!el || typeof cartEstado === 'undefined') return;
+  const sec = document.getElementById('carteira');
+  const p = cartEstado.perfil;
+  if (sec) sec.classList.toggle('mct-on', !!p);
+  if (!p) {
+    el.innerHTML = '';
+    return;
+  }
+  const ligado = typeof cartCustomAtivo === 'function' && cartCustomAtivo();
   el.innerHTML =
-    '<h2 class="mcp-tit">Compras de ' +
-    esc(mes) +
-    '</h2>' +
-    '<div class="mi-card mcp-topo"><svg class="mcp-anel" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="48" fill="none" stroke="var(--cor-borda)" stroke-width="14"></circle>' +
-    arcos +
-    '</svg><div class="mcp-prog"><span class="mi-rot">Comprado até agora</span><b class="valor-mascarado">' +
-    esc(fmt(comprado)) +
-    '</b><small>de <span class="valor-mascarado">' +
-    esc(fmt(aporte)) +
-    '</span> · ' +
-    qtdComprados +
-    ' de ' +
-    itens.length +
-    ' ativos</small><span class="mcp-barra"><span style="width:' +
-    (fracComprado * 100).toFixed(1) +
-    '%"></span></span></div></div>' +
-    '<div class="mcp-nums"><div><small>Aporte</small><b class="valor-mascarado">' +
-    esc(fmt(aporte)) +
-    '</b></div><div><small>Distribuído</small><b class="valor-mascarado">' +
-    esc(fmt(plano.totalInvestido)) +
-    '</b></div><div><small>' +
-    (retido > 0.009 ? 'Retido' : 'Sobra') +
-    '</small><b class="valor-mascarado">' +
-    esc(fmt(retido > 0.009 ? retido : plano.sobra)) +
-    '</b></div></div>' +
-    grupos +
-    avisos;
+    '<div class="mct-cab"><h1 class="mct-tit">Carteira</h1><button type="button" class="mct-chip" onclick="mobCartPerfil()" aria-label="Seu perfil e o aporte">' +
+    _mobEsc(p) +
+    ' · <span class="mct-mono valor-mascarado">' +
+    _mobPatR(cartEstado.capital || 0) +
+    '</span><i class="ph ph-caret-down" aria-hidden="true"></i></button></div><p class="mct-sub">Sugestão para ' +
+    _mobCartMes() +
+    ' · ' +
+    (ligado ? 'personalizada por você' : 'informativa') +
+    '</p>';
+  const plano = document.getElementById('cartMobPlano');
+  if (plano && !_mobCart.plano)
+    plano.innerHTML =
+      '<section class="mi-card mct-resp"><div class="mct-resp-topo"><p class="mct-perg"><i class="ph ph-circle-notch ph-spin" aria-hidden="true"></i> Buscando os indicadores de hoje…</p></div></section>';
 }
 
-function mobCartAbrirItem(i) {
-  _mobCart.aberto = _mobCart.aberto === i ? null : i;
-  if (_mobCart.plano) mobRenderCarteiraPlano(_mobCart.plano);
+// ── Folhas ─────────────────────────────────────────────────
+
+// Blocos do computador que abrem dentro de uma folha. O seletor só vale na
+// primeira vez (enquanto o bloco está no lugar); depois fica a referência.
+var MOB_CART_BLOCOS = {
+  sub: '#cartMotorWrap > .cart-motor-sub',
+  ranking: '#cartMotorRanking',
+  aviso: '#cartMotorWrap > .cart-sim-disclaimer',
+  sim: '#cartSimCard',
+  criterios: '#cartCriterios',
+  status: '#cartMotorStatus',
+  risco: '#cartRiscoBloco',
+};
+var _mobCartBlocos = {};
+var _mobCartMovidos = [];
+
+function _mobCartBloco(nome) {
+  const salvo = _mobCartBlocos[nome];
+  if (salvo && salvo.isConnected) return salvo;
+  const el = document.querySelector(MOB_CART_BLOCOS[nome]);
+  if (el) _mobCartBlocos[nome] = el;
+  return el;
 }
 
-function mobCartVerRanking(classe) {
-  mobCartSecao('rank', true);
-  if (typeof cartTrocarClasseRanking === 'function') cartTrocarClasseRanking(classe);
-  const r = document.getElementById('cartMotorRanking');
-  if (r && typeof r.scrollIntoView === 'function')
-    r.scrollIntoView({ block: 'start', behavior: 'smooth' });
+/** Leva os blocos para o espaço .mct-slot da folha, anotando de onde saíram. */
+function _mobCartHospedar(painel, nomes) {
+  const slot = painel && painel.querySelector('.mct-slot');
+  if (!slot) return;
+  nomes.forEach((n) => {
+    const el = _mobCartBloco(n);
+    if (!el || !el.parentNode || slot.contains(el)) return;
+    _mobCartMovidos.push({ el, pai: el.parentNode, antes: el.nextSibling });
+    slot.appendChild(el);
+  });
+}
+
+/** Devolve os blocos ao lugar, na ordem inversa em que saíram. */
+function _mobCartGuardarBlocos() {
+  while (_mobCartMovidos.length) {
+    const m = _mobCartMovidos.pop();
+    if (m.antes && m.antes.parentNode === m.pai) m.pai.insertBefore(m.el, m.antes);
+    else m.pai.appendChild(m.el);
+  }
+}
+
+/**
+ * Abre uma folha da carteira ou, se já houver uma aberta, troca o conteúdo
+ * no lugar (ir de Ações para um ativo e voltar não refaz a animação).
+ */
+function _mobCartFolha(html, rotulo, qual) {
+  const f = document.getElementById('mobFolha');
+  let painel = f && !f.hidden ? f.querySelector('.mob-folha-painel') : null;
+  if (painel && painel.dataset.mct) {
+    _mobCartGuardarBlocos();
+    const rol = painel.dataset.mct === qual ? painel.scrollTop : 0;
+    painel.innerHTML = '<span class="mob-folha-alca" aria-hidden="true"></span>' + html;
+    painel.setAttribute('aria-label', rotulo || '');
+    painel.scrollTop = rol;
+  } else {
+    mobFolhaAbrir(html, rotulo);
+    painel = f && f.querySelector('.mob-folha-painel');
+  }
+  if (painel) painel.dataset.mct = qual;
+  _mobCart.folha = qual;
+  return painel;
+}
+
+/** Um redesenho do plano (lente, perfil, troca) repinta a folha aberta. */
+function _mobCartRepintarFolha() {
+  const q = _mobCart.folha;
+  if (!q || !document.body.classList.contains('mob-folha-aberta')) return;
+  const i = q.indexOf(':');
+  const tipo = i < 0 ? q : q.slice(0, i);
+  const arg = i < 0 ? '' : q.slice(i + 1);
+  if (tipo === 'classe') return mobCartClasse(arg);
+  if (tipo === 'ativo') return mobCartAtivo(arg);
+  if (tipo === 'ranking') return mobCartRanking();
+  if (tipo === 'porque') return mobCartPorque();
+  if (tipo === 'criterios') return mobCartCriterios();
+  if (tipo === 'perfil') return mobCartPerfil();
+  if (tipo === 'pergunta') return mobCartPergunta(arg);
+  if (tipo === 'dados') return mobCartDados();
+  // Simulação e aviso de risco se redesenham sozinhos no bloco hospedado.
+}
+
+function _mobCartCab(titulo, volta, txt) {
+  return (
+    '<div class="mf-cab mpp-fcab mct-fcab">' +
+    (volta
+      ? '<button type="button" class="mct-volta" onclick="' +
+        volta[0] +
+        '"><i class="ph ph-caret-left" aria-hidden="true"></i>' +
+        volta[1] +
+        '</button>'
+      : '') +
+    '<h3 class="mf-tit">' +
+    titulo +
+    '</h3><button type="button" class="mpp-x" aria-label="Fechar" onclick="mobFolhaFechar()"><i class="ph ph-x" aria-hidden="true"></i></button>' +
+    (txt ? '<p class="mf-txt">' + txt + '</p>' : '') +
+    '</div>'
+  );
+}
+
+function _mobCartNota(score) {
+  if (score === null || score === undefined) return '<span class="mct-nota sem">—</span>';
+  const cor = typeof cartCorScore === 'function' ? cartCorScore(score) : 'var(--cor-primaria)';
+  return '<span class="mct-nota" style="background:' + cor + '">' + _mobEsc(score) + '</span>';
+}
+
+function _mobCartAtivoRank(ticker) {
+  const r = (typeof cartMotor !== 'undefined' && cartMotor.ranking) || [];
+  for (let i = 0; i < r.length; i++) if (r[i] && r[i].ticker === ticker) return r[i];
+  return null;
+}
+
+/** Folha de uma classe: quanto vai, os ativos e o porquê de não ir nada. */
+function mobCartClasse(k) {
+  const plano = _mobCart.plano;
+  if (!plano || !plano.classes || !plano.classes[k]) return;
+  const c = plano.classes[k];
+  const nome = _mobCartNome(k);
+  const coisa = MOB_CART_COISA[k] || ['ativo', 'ativos', 'um ativo'];
+  const hoje = _mobCartHoje(plano);
+  const R = _mobPatR;
+  const itensTodos = _mobCartItens(plano);
+  const lista = c.itens || [];
+  const retido = c.modo === 'aguardando_dados' && Number(c.alvo) > 0.5;
+
+  let txt = '';
+  if (hoje && hoje.valores[k] > 0)
+    txt +=
+      'Você tem <b class="valor-mascarado">' +
+      R(hoje.valores[k]) +
+      '</b> em ' +
+      nome.toLowerCase() +
+      ', ' +
+      Math.round(hoje.pct[k]) +
+      '% da carteira. ';
+  if (Number(c.pct) > 0) txt += 'O alvo do perfil é ' + c.pct + '%';
+  else txt += 'O perfil não põe dinheiro aqui';
+  if (Number(c.alvo) > 0.5) {
+    txt +=
+      ': este mês vão <b class="valor-mascarado">' +
+      R(c.alvo) +
+      '</b>' +
+      (lista.length
+        ? ', em ' + lista.length + ' ' + (lista.length === 1 ? coisa[0] : coisa[1]) + '.'
+        : '.');
+  } else txt += '.';
+
+  let corpo = '';
+  if (retido) {
+    corpo =
+      '<div class="mpp-av" role="status"><i class="ph-fill ph-warning" aria-hidden="true"></i><span><b>Sem indicadores agora</b><small>Nenhum ativo desta classe tem indicadores suficientes para pontuar. A sugestão sai dos mais bem pontuados, então o valor fica retido até o dado chegar.</small></span><button type="button" class="ln-bt" onclick="cartAtualizarMotor()">Tentar de novo</button></div>';
+  } else if (!lista.length) {
+    const motivo =
+      (typeof cartMotivoSemAlocacao === 'function' && cartMotivoSemAlocacao(plano, k)) ||
+      (Number(c.pct) > 0
+        ? 'Este mês o aporte vai para as classes que estão abaixo do alvo.'
+        : 'A divisão do seu perfil não inclui esta classe.');
+    corpo = '<p class="mct-caixa">' + _mobEsc(motivo) + '</p>';
+  } else {
+    corpo =
+      '<div class="mct-itens">' +
+      lista
+        .map((it) => {
+          const i = itensTodos.indexOf(it);
+          const feito = _mobCartCompradoNoMes(it.ticker) > 0.009;
+          const rot =
+            typeof cartRotuloAtivo === 'function' ? cartRotuloAtivo(it) : { codigo: it.ticker };
+          const rk = _mobCartAtivoRank(it.ticker);
+          const parcial = rk && rk.confianca === 'media';
+          const setor =
+            typeof cartLinhaSetor === 'function' ? cartLinhaSetor(it).rotulo : it.nome || '';
+          const qtd =
+            it.quantidade != null && it.unidade && typeof motorQtdRotulo === 'function'
+              ? motorQtdRotulo(it)
+              : '';
+          const troca = it.trocadoDe
+            ? '<div class="mct-troca"><span class="mct-tag">trocada por você no lugar de ' +
+              _mobEsc(it.trocadoDe) +
+              '</span><button type="button" class="mi-link" onclick="cartDesfazerTroca(\'' +
+              _mobEsc(it.ticker) +
+              '\')"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i> Desfazer</button></div>'
+            : '';
+          return (
+            '<div class="mct-item' +
+            (feito ? ' feito' : '') +
+            '"><button type="button" class="mct-item-bt" onclick="mobCartAtivo(' +
+            i +
+            ')"><span class="mct-chk" role="img" aria-label="' +
+            (feito ? 'Compra registrada neste mês' : 'Ainda não comprado') +
+            '"><i class="ph-bold ph-check" aria-hidden="true"></i></span><span class="mct-item-txt"><span class="mct-item-tk"><b>' +
+            _mobEsc(rot.codigo) +
+            '</b>' +
+            _mobCartNota(it.score) +
+            '</span><small>' +
+            _mobEsc(setor) +
+            (parcial ? ' · <span class="mpp-amb">parte dos dados</span>' : '') +
+            '</small></span><span class="mct-item-vl"><b class="valor-mascarado">' +
+            _mobEsc(_mobDreFmt(it.valorInvestido)) +
+            '</b>' +
+            (qtd ? '<small>' + _mobEsc(qtd) + '</small>' : '') +
+            '</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
+            troca +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>';
+    const sobra = Number(c.sobra) || 0;
+    if (sobra >= 0.01)
+      corpo +=
+        '<p class="mpp-nota">Sobram <span class="valor-mascarado">' +
+        _mobEsc(_mobDreFmt(sobra)) +
+        '</span>, que não fecham ' +
+        coisa[2] +
+        '.</p>';
+  }
+
+  const edu = typeof CART_EDU !== 'undefined' && CART_EDU[k];
+  const eduHtml = edu
+    ? '<button type="button" class="mi-link mct-edu-bt" aria-expanded="' +
+      !!_mobCart.edu +
+      '" onclick="mobCartEdu()">' +
+      MOB_CART_EDU_PERGUNTA[k] +
+      ' <i class="ph ph-caret-down" aria-hidden="true"></i></button>' +
+      (_mobCart.edu ? '<p class="mct-edu">' + edu.corpo + '</p>' : '')
+    : '';
+
+  _mobCartFolha(
+    _mobCartCab(_mobEsc(nome), null, txt) +
+      eduHtml +
+      corpo +
+      '<button type="button" class="mi-link" onclick="mobCartRanking(\'' +
+      k +
+      '\')">Ver o ranking de ' +
+      _mobEsc(nome) +
+      ' <i class="ph ph-caret-right" aria-hidden="true"></i></button>',
+    nome,
+    'classe:' + k
+  );
+}
+
+/** "O que são ações?": o texto da classe abre e fecha ali mesmo. */
+function mobCartEdu() {
+  _mobCart.edu = !_mobCart.edu;
+  _mobCartRepintarFolha();
+}
+
+/**
+ * Folha de um ativo do plano. `ref` é a posição na lista do plano (o toque na
+ * linha) ou o ticker (o redesenho, que sobrevive a uma troca de posição).
+ */
+function mobCartAtivo(ref) {
+  const plano = _mobCart.plano;
+  if (!plano) return;
+  const itens = _mobCartItens(plano);
+  let i = typeof ref === 'number' ? ref : -1;
+  if (typeof ref === 'string') i = itens.findIndex((x) => x.ticker === ref);
+  const it = itens[i];
+  if (!it) {
+    // O ativo saiu do plano (troca, nova lente): volta para a classe dele.
+    if (_mobCart.classeAtivo) return mobCartClasse(_mobCart.classeAtivo);
+    return mobFolhaFechar();
+  }
+  const k = it.classe;
+  _mobCart.classeAtivo = k;
+  const nome = _mobCartNome(k);
+  const rot = typeof cartRotuloAtivo === 'function' ? cartRotuloAtivo(it) : { codigo: it.ticker };
+  const rk = _mobCartAtivoRank(it.ticker);
+  const setor = typeof cartLinhaSetor === 'function' ? cartLinhaSetor(it).texto : it.nome || '';
+  const qtd =
+    it.quantidade != null && it.unidade && typeof motorQtdRotulo === 'function'
+      ? motorQtdRotulo(it) + ' · '
+      : '';
+  const feito = _mobCartCompradoNoMes(it.ticker) > 0.009;
+  // Com o cartão aberto, a confiança já aparece nele; sem ele, vai na linha.
+  const conf =
+    rk && typeof cartCardAtivo !== 'function'
+      ? '<span class="mct-tag' +
+        (rk.confianca === 'alta' ? '' : ' amb') +
+        '">' +
+        (rk.confianca === 'insuficiente' ? 'dados insuficientes' : 'confiança ' + rk.confianca) +
+        '</span>'
+      : '';
+  // O cartão do ranking, aberto: pilares, justificativa, o que falta, de
+  // onde veio cada número e os alertas. O mesmo do computador.
+  let card = '';
+  if (rk && typeof cartCardAtivo === 'function') {
+    card = cartCardAtivo(rk, 0).replace('class="cart-score-card', 'class="cart-score-card aberto');
+  } else if (it.justificativa) {
+    card = '<p class="mf-txt">' + _mobEsc(it.justificativa) + '</p>';
+  }
+  _mobCartFolha(
+    _mobCartCab(_mobEsc(rot.codigo), ["mobCartClasse('" + k + "')", _mobEsc(nome)]) +
+      '<p class="mct-ativo-lin">' +
+      _mobEsc(setor) +
+      ' ' +
+      _mobCartNota(it.score) +
+      conf +
+      '</p>' +
+      '<div class="mpp-kv mct-kv"><span>Sugestão deste mês</span><b class="valor-mascarado">' +
+      _mobEsc(qtd + _mobDreFmt(it.valorInvestido)) +
+      '</b></div>' +
+      (it.preco
+        ? '<p class="mpp-nota">a <span class="valor-mascarado">' +
+          _mobEsc(_mobDreFmt(it.preco)) +
+          '</span>, cotação de hoje</p>'
+        : '') +
+      (it.trocadoDe
+        ? '<p class="mct-troca"><span class="mct-tag">trocada por você no lugar de ' +
+          _mobEsc(it.trocadoDe) +
+          '</span><button type="button" class="mi-link" onclick="mobCartDesfazerTroca(\'' +
+          _mobEsc(it.ticker) +
+          '\')">Desfazer</button></p>'
+        : '') +
+      '<div class="mct-card">' +
+      card +
+      '</div>' +
+      '<div class="mct-bts"><button type="button" class="ln-bt f" onclick="mobCartRegistrarDaFolha(' +
+      i +
+      ')">' +
+      (feito ? 'Registrar outra compra' : 'Registrar compra') +
+      '</button><button type="button" class="ln-bt" onclick="mobCartTrocar(\'' +
+      _mobEsc(it.ticker) +
+      "','" +
+      _mobEsc(k) +
+      '\')">Trocar</button></div>' +
+      '<button type="button" class="mi-link" onclick="mobCartRanking(\'' +
+      k +
+      '\')">Ver no ranking de ' +
+      _mobEsc(nome) +
+      ' <i class="ph ph-caret-right" aria-hidden="true"></i></button>',
+    String(rot.codigo),
+    'ativo:' + it.ticker
+  );
+}
+
+/** O formulário de operação abre por cima: a folha fecha antes. */
+function mobCartRegistrarDaFolha(i) {
+  mobFolhaFechar();
+  mobCartRegistrar(i);
+}
+
+/** Volta ao ativo que o motor escolheu; a folha repinta com o plano novo. */
+function mobCartDesfazerTroca(ticker) {
+  if (typeof cartDesfazerTroca === 'function') cartDesfazerTroca(ticker);
+}
+
+function mobCartTrocar(ticker, classe) {
+  mobFolhaFechar();
+  if (typeof cartAbrirTroca === 'function') cartAbrirTroca(ticker, classe);
+}
+
+/** Ranking: o do computador (busca, classes, ver mais), dentro da folha. */
+function mobCartRanking(classe) {
+  const painel = _mobCartFolha(
+    _mobCartCab('Ranking') + '<div class="mct-slot mct-slot-rank"></div>',
+    'Ranking',
+    'ranking'
+  );
+  _mobCartHospedar(painel, ['sub', 'ranking', 'aviso']);
+  if (classe && typeof cartTrocarClasseRanking === 'function') cartTrocarClasseRanking(classe);
+}
+
+/** Por que esses ativos? A lente (que dá para trocar) e o peso de cada pilar. */
+function mobCartPorque() {
+  if (typeof MOTOR_LENTES === 'undefined' || typeof cartLenteAtiva !== 'function') return;
+  const ativa = cartLenteAtiva();
+  const padrao =
+    typeof MOTOR_LENTE_POR_OBJETIVO !== 'undefined' && typeof cartEstado !== 'undefined'
+      ? MOTOR_LENTE_POR_OBJETIVO[cartEstado.objetivo] || 'equilibrio'
+      : 'equilibrio';
+  const lentes = Object.keys(MOTOR_LENTES)
+    .map((id) => {
+      const l = MOTOR_LENTES[id];
+      const on = id === ativa;
+      return (
+        '<button type="button" class="mf-opcao mct-op' +
+        (on ? ' on' : '') +
+        '" role="radio" aria-checked="' +
+        on +
+        '" onclick="mobCartLente(\'' +
+        id +
+        '\')"><span class="mf-radio" aria-hidden="true"></span><span class="mf-opcao-txt"><b>' +
+        _mobEsc(l.nome) +
+        (id === padrao ? ' <span class="mct-padrao">· padrão do seu objetivo</span>' : '') +
+        '</b><small>' +
+        _mobEsc(l.resumo) +
+        '</small></span></button>'
+      );
+    })
+    .join('');
+  const l = MOTOR_LENTES[ativa];
+  const pilares = typeof MOTOR_PILARES !== 'undefined' ? MOTOR_PILARES : [];
+  const pesos = (l && l.pesos) || {};
+  const soma = pilares.reduce((s, p) => s + (Number(pesos[p]) || 0), 0) || 1;
+  const nomesP = typeof MOTOR_PILAR_NOMES !== 'undefined' ? MOTOR_PILAR_NOMES : {};
+  const pesosHtml = pilares
+    .map(
+      (p) =>
+        '<div class="mpp-kv mct-kv"><span>' +
+        _mobEsc(nomesP[p] || p) +
+        '</span><b>' +
+        Math.round(((Number(pesos[p]) || 0) / soma) * 100) +
+        '%</b></div>'
+    )
+    .join('');
+  _mobCartFolha(
+    _mobCartCab(
+      'Por que esses ativos?',
+      null,
+      'Cada ativo ganha uma nota de 0 a 100 em cinco pilares. A lente diz quanto cada pilar pesa; os mais bem pontuados de cada classe entram no aporte.'
+    ) +
+      '<h4 class="mct-h4">Lente</h4><div class="mf-opcoes" role="radiogroup" aria-label="Lente">' +
+      lentes +
+      '</div><h4 class="mct-h4">Na lente ' +
+      _mobEsc(l ? l.nome : '') +
+      ', a nota soma</h4><div class="mct-kvs">' +
+      pesosHtml +
+      '</div><div class="mct-bts mct-bts-2"><button type="button" class="ln-bt" onclick="mobCartRanking()">Ver o ranking</button><button type="button" class="ln-bt n" onclick="mobCartCriterios()">Critérios de cada pilar</button></div>',
+    'Por que esses ativos?',
+    'porque'
+  );
+}
+
+/** Trocar a lente rebusca o universo; a folha se repinta quando o plano volta. */
+function mobCartLente(id) {
+  if (typeof cartTrocarLente !== 'function') return;
+  cartTrocarLente(id);
+  mobCartPorque();
+}
+
+function mobCartCriterios() {
+  const painel = _mobCartFolha(
+    _mobCartCab('Critérios de cada pilar', ['mobCartPorque()', 'Por que esses ativos?']) +
+      '<div class="mct-slot"></div>',
+    'Critérios de cada pilar',
+    'criterios'
+  );
+  _mobCartHospedar(painel, ['criterios']);
+}
+
+/** Como teria ido? A simulação do computador (histórico e projeção). */
+function mobCartHist() {
+  const painel = _mobCartFolha(
+    _mobCartCab('Como teria ido?') + '<div class="mct-slot mct-slot-sim"></div>',
+    'Como teria ido?',
+    'hist'
+  );
+  _mobCartHospedar(painel, ['sim']);
+  // O gráfico foi desenhado com o tamanho de onde estava (escondido).
+  window.dispatchEvent(new Event('resize'));
+}
+
+/** Seu perfil e o aporte: cada resposta, o aporte do mês e a divisão. */
+function mobCartPerfil() {
+  if (typeof cartEstado === 'undefined' || !cartEstado.perfil) return;
+  const e = cartEstado;
+  const linha = (q, valor) =>
+    '<button type="button" class="mpp-lin mct-resp-lin" onclick="mobCartPergunta(\'' +
+    q +
+    '\')"><span class="mpp-lin-nm"><small>' +
+    MOB_CART_PERGUNTAS[q].rotulo +
+    '</small><b>' +
+    _mobEsc(valor) +
+    '</b></span><span></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>';
+  const tol =
+    e.tolerancia ||
+    (typeof cartToleranciaInferida === 'function' && cartToleranciaInferida(e.perfil));
+  const origem =
+    _mobCart.plano && _mobCart.plano.origemPatrimonio ? _mobCart.plano.origemPatrimonio : null;
+  const linhas =
+    linha('tolerancia', _mobCartOpcaoTitulo('tolerancia', tol) || '—') +
+    linha('objetivo', _mobCartOpcaoTitulo('objetivo', e.objetivo) || '—') +
+    linha('prazo', _mobCartOpcaoTitulo('prazo', e.prazoAnos) || '—') +
+    // O valor digitado só conta quando o app não tem investimentos
+    // registrados; com eles, a pergunta não muda nada e fica de fora.
+    (origem === 'carteira'
+      ? ''
+      : linha(
+          'patrimonio',
+          e.patrimonio != null ? _mobPatR(e.patrimonio) : 'o que estiver em Meu patrimônio'
+        ));
+  const msg =
+    (typeof CART_MENSAGENS !== 'undefined' &&
+      (CART_MENSAGENS[e.perfil] || CART_MENSAGENS.Moderado)) ||
+    {};
+  const valores = [500, 1000, 2000, 5000];
+  const cap = Number(e.capital) || 0;
+  const outroAtivo = _mobCart.outro || valores.indexOf(cap) < 0;
+  const vals =
+    valores
+      .map(
+        (v) =>
+          '<button type="button" aria-pressed="' +
+          (v === cap && !_mobCart.outro) +
+          '" onclick="mobCartMudarAporte(' +
+          v +
+          ')">' +
+          v.toLocaleString('pt-BR') +
+          '</button>'
+      )
+      .join('') +
+    '<button type="button" aria-pressed="' +
+    outroAtivo +
+    '" onclick="mobCartAporteOutro()">Outro</button>';
+  const campo = outroAtivo
+    ? '<div class="mct-outro"><label class="mf-campo-caixa mct-campo"><span>R$</span><input type="text" inputmode="decimal" id="mobCartAporteValor" data-sem-foco="1" value="' +
+      cap.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+      '" oninput="if (typeof aplicarMascaraBRL === \'function\') aplicarMascaraBRL(this)" aria-label="Aporte do mês em reais"></label><button type="button" class="ln-bt f" onclick="mobCartAporteUsar()">Usar</button></div>'
+    : '';
+  const alloc = typeof cartAlocacaoAlvo === 'function' ? cartAlocacaoAlvo() : {};
+  const ks = _mobCartClasses();
+  const legenda = ks
+    .map(
+      (k) =>
+        '<span class="mct-leg"><span class="mct-dot" style="background:' +
+        MOB_CART_CORES[k] +
+        '"></span>' +
+        _mobEsc(_mobCartNome(k)) +
+        '<b>' +
+        Math.round(Number(alloc[k]) || 0) +
+        '%</b></span>'
+    )
+    .join('');
+  const ligado = typeof cartCustomAtivo === 'function' && cartCustomAtivo();
+  _mobCartFolha(
+    _mobCartCab('Seu perfil e o aporte') +
+      '<div class="mct-resps">' +
+      linhas +
+      '</div><div class="mct-perfil"><p><b>Perfil ' +
+      _mobEsc(e.perfil) +
+      '</b></p><p>' +
+      (msg.texto || '') +
+      '</p></div><h4 class="mct-h4">Aporte deste mês</h4><div class="mpp-vals mct-vals">' +
+      vals +
+      '</div>' +
+      campo +
+      '<h4 class="mct-h4">Divisão ' +
+      (ligado ? 'que você montou' : 'do perfil') +
+      '</h4>' +
+      _mobCartBarra('', alloc) +
+      '<div class="mct-legs">' +
+      legenda +
+      '</div>' +
+      (ligado
+        ? '<p class="mct-custom"><span class="mct-tag">Personalizada por você</span><button type="button" class="mi-link" onclick="cartRestaurarRecomendacao()"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i> Voltar à sugestão padrão</button></p>'
+        : '') +
+      '<div class="mct-bts"><button type="button" class="ln-bt" onclick="mobCartPersonalizar()">' +
+      (ligado ? 'Ajustar a divisão' : 'Personalizar a divisão') +
+      '</button><button type="button" class="ln-bt n" onclick="mobFolhaFechar()">Pronto</button></div>' +
+      '<button type="button" class="mi-link" onclick="mobCartRefazer()">Refazer as perguntas <i class="ph ph-caret-right" aria-hidden="true"></i></button>',
+    'Seu perfil e o aporte',
+    'perfil'
+  );
+}
+
+/** Título da opção marcada, lido do próprio questionário. */
+function _mobCartOpcaoTitulo(q, val) {
+  if (val == null) return '';
+  const b = document.querySelector(
+    '.cart-q-opt[data-q="' + q + '"][data-val="' + String(val) + '"] .title'
+  );
+  return b ? b.textContent : '';
+}
+
+function mobCartMudarAporte(v) {
+  _mobCart.outro = false;
+  if (typeof cartAplicarRespostas === 'function') cartAplicarRespostas({ capital: v });
+  mobCartPerfil();
+}
+
+function mobCartAporteOutro() {
+  _mobCart.outro = true;
+  mobCartPerfil();
+  const campo = document.getElementById('mobCartAporteValor');
+  if (campo) campo.focus({ preventScroll: true });
+}
+
+function mobCartAporteUsar() {
+  const campo = document.getElementById('mobCartAporteValor');
+  const v = campo && typeof parseBRL === 'function' ? parseBRL(campo.value) : 0;
+  if (!(v > 0)) {
+    if (typeof mostrarToast === 'function') mostrarToast('Digite um valor maior que zero.', 'erro');
+    return;
+  }
+  _mobCart.outro = false;
+  if (typeof cartAplicarRespostas === 'function') cartAplicarRespostas({ capital: v });
+  mobCartPerfil();
+}
+
+function mobCartPersonalizar() {
+  mobFolhaFechar();
+  if (typeof cartAbrirCustom === 'function') cartAbrirCustom();
+}
+
+function mobCartRefazer() {
+  mobFolhaFechar();
+  if (typeof cartEditarPerfil === 'function') cartEditarPerfil();
+}
+
+/** Uma resposta do questionário, com o perfil que ela produz. */
+function mobCartPergunta(q) {
+  const def = MOB_CART_PERGUNTAS[q];
+  if (!def || typeof cartEstado === 'undefined') return;
+  const e = cartEstado;
+  const volta = ['mobCartPerfilVoltar()', 'Seu perfil'];
+  if (q === 'patrimonio') {
+    _mobCartFolha(
+      _mobCartCab(def.titulo, volta) +
+        '<label class="mf-campo">Valor já investido<span class="mf-campo-caixa"><span>R$</span><input type="text" inputmode="decimal" id="mobCartPatrimonio" placeholder="0,00" value="' +
+        (e.patrimonio != null
+          ? Number(e.patrimonio).toLocaleString('pt-BR', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })
+          : '') +
+        '" oninput="if (typeof aplicarMascaraBRL === \'function\') aplicarMascaraBRL(this)"></span></label>' +
+        '<p class="mpp-nota">Só conta enquanto Meu patrimônio não tem investimentos registrados. Em branco, a carteira começa do zero.</p>' +
+        '<div class="mct-bts"><button type="button" class="ln-bt f" onclick="mobCartSalvarResposta(\'patrimonio\')">Salvar e refazer a sugestão</button><button type="button" class="ln-bt n" onclick="mobCartPerfilVoltar()">Cancelar</button></div>',
+      def.titulo,
+      'pergunta:' + q
+    );
+    return;
+  }
+  const atual =
+    q === 'tolerancia'
+      ? e.tolerancia ||
+        (typeof cartToleranciaInferida === 'function' ? cartToleranciaInferida(e.perfil) : null)
+      : q === 'objetivo'
+        ? e.objetivo
+        : String(e.prazoAnos);
+  const marcada = _mobCart.escolha != null ? _mobCart.escolha : atual;
+  const ops = Array.prototype.map.call(
+    document.querySelectorAll('.cart-q-opt[data-q="' + q + '"]'),
+    (b) => ({
+      val: b.dataset.val,
+      t: (b.querySelector('.title') || b).textContent,
+      s: (b.querySelector('.sub') || { textContent: '' }).textContent,
+    })
+  );
+  const opsHtml = ops
+    .map((o) => {
+      const on = String(o.val) === String(marcada);
+      return (
+        '<button type="button" class="mf-opcao mct-op' +
+        (on ? ' on' : '') +
+        '" role="radio" aria-checked="' +
+        on +
+        '" onclick="mobCartEscolher(\'' +
+        _mobEsc(o.val) +
+        '\')"><span class="mf-radio" aria-hidden="true"></span><span class="mf-opcao-txt"><b>' +
+        _mobEsc(o.t) +
+        '</b><small>' +
+        _mobEsc(o.s) +
+        '</small></span>' +
+        (String(o.val) === String(atual) ? '<span class="mct-tag">resposta atual</span>' : '') +
+        '</button>'
+      );
+    })
+    .join('');
+  // O perfil que a resposta marcada produz, antes de salvar.
+  const tolFinal =
+    q === 'tolerancia'
+      ? marcada
+      : e.tolerancia ||
+        (typeof cartToleranciaInferida === 'function' ? cartToleranciaInferida(e.perfil) : null);
+  const objFinal = q === 'objetivo' ? marcada : e.objetivo;
+  const novo = typeof cartPerfilDe === 'function' ? cartPerfilDe(tolFinal, objFinal) : e.perfil;
+  let info =
+    novo === e.perfil
+      ? 'Com essa resposta o perfil <b>continua ' + _mobEsc(novo) + '</b>'
+      : 'Com essa resposta o perfil <b>passa a ser ' + _mobEsc(novo) + '</b>';
+  if (q === 'prazo') info += '; a divisão entre as classes se ajusta ao prazo.';
+  else if (tolFinal === 'acima_25' && objFinal !== 'aumentar')
+    info += ': o Arrojado só vem junto com o objetivo Aumentar patrimônio.';
+  else info += '.';
+  _mobCartFolha(
+    _mobCartCab(def.titulo, volta) +
+      '<div class="mf-opcoes" role="radiogroup" aria-label="' +
+      _mobEsc(def.titulo) +
+      '">' +
+      opsHtml +
+      '</div><div class="mf-info mct-info"><i class="ph ph-info" aria-hidden="true"></i><span>' +
+      info +
+      '</span></div><div class="mct-bts"><button type="button" class="ln-bt f" onclick="mobCartSalvarResposta(\'' +
+      q +
+      '\')">Salvar e refazer a sugestão</button><button type="button" class="ln-bt n" onclick="mobCartPerfilVoltar()">Cancelar</button></div>',
+    def.titulo,
+    'pergunta:' + q
+  );
+}
+
+function mobCartEscolher(val) {
+  _mobCart.escolha = val;
+  _mobCartRepintarFolha();
+}
+
+function mobCartPerfilVoltar() {
+  _mobCart.escolha = null;
+  mobCartPerfil();
+}
+
+function mobCartSalvarResposta(q) {
+  if (typeof cartAplicarRespostas !== 'function') return;
+  if (q === 'patrimonio') {
+    const campo = document.getElementById('mobCartPatrimonio');
+    const txt = campo ? campo.value.trim() : '';
+    const v = txt && typeof parseBRL === 'function' ? parseBRL(txt) : null;
+    cartAplicarRespostas({ patrimonio: txt === '' ? null : v || 0 });
+  } else if (_mobCart.escolha != null) {
+    const val = _mobCart.escolha;
+    if (q === 'tolerancia') cartAplicarRespostas({ tolerancia: val });
+    else if (q === 'objetivo') cartAplicarRespostas({ objetivo: val });
+    else if (q === 'prazo') cartAplicarRespostas({ prazoAnos: parseFloat(val) });
+  }
+  _mobCart.escolha = null;
+  mobCartPerfil();
+}
+
+/** De onde vêm os dados? Cobertura por classe, avisos do motor e a procedência. */
+function mobCartDados() {
+  const plano = _mobCart.plano;
+  const m = typeof cartMotor !== 'undefined' ? cartMotor : {};
+  const cob = _mobCartCobertura();
+  let resumo;
+  if (m.exemplo)
+    resumo =
+      '<b>Dados de exemplo da demonstração</b>: as notas e os preços são inventados, só para mostrar o que a tela faz.';
+  else if (cob.total)
+    resumo =
+      '<b>' +
+      cob.pontuados +
+      ' de ' +
+      cob.total +
+      ' ativos</b> com nota, com ' +
+      Math.round(cob.cobertura * 100) +
+      '% dos indicadores encontrados.' +
+      (m.buscadoEm ? ' Lidos ' + _mobCartQuando(m.buscadoEm) + '.' : '');
+  else resumo = 'Ainda não há indicadores lidos.';
+  if (m.erro) resumo += ' A última busca falhou: ' + _mobEsc(m.erro);
+  const retidas = plano ? _mobCartRetidas(plano) : [];
+  const porClasse = _mobCartClasses()
+    .map((k) => {
+      let v;
+      if (k === 'rf')
+        v =
+          m.titulosRf && m.titulosRf.length
+            ? '<span class="mct-q-vl">taxas do Tesouro ' +
+              (m.exemplo ? 'de exemplo' : 'de hoje') +
+              '</span>'
+            : '<span class="mpp-amb">sem as taxas do Tesouro agora</span>';
+      else {
+        const c = _mobCartCobertura(k);
+        if (!c.total) return '';
+        v =
+          '<b' +
+          (c.pontuados ? '' : ' class="mpp-amb"') +
+          '>' +
+          c.pontuados +
+          ' de ' +
+          c.total +
+          '</b>';
+      }
+      return (
+        '<div class="mpp-kv mct-kv"><span>' + _mobEsc(_mobCartNome(k)) + '</span>' + v + '</div>'
+      );
+    })
+    .join('');
+  const retidoTotal = plano ? Number(plano.retido) || 0 : 0;
+  const avisos = ((plano && plano.avisos) || [])
+    .map((a) => {
+      const i = String(a).indexOf(':');
+      return (
+        '<p class="mct-aviso"><i class="ph ph-info" aria-hidden="true"></i><span>' +
+        (i > 0 ? '<b>' + _mobEsc(a.slice(0, i)) + ':</b>' + _mobEsc(a.slice(i + 1)) : _mobEsc(a)) +
+        '</span></p>'
+      );
+    })
+    .join('');
+  const painel = _mobCartFolha(
+    _mobCartCab('De onde vêm os dados?', null, resumo) +
+      '<div class="mct-kvs">' +
+      porClasse +
+      (retidas.length && retidoTotal > 0.5
+        ? '<div class="mpp-kv mct-kv forte"><span>Retido até os dados chegarem</span><b class="valor-mascarado">' +
+          _mobPatR(retidoTotal) +
+          '</b></div>'
+        : '') +
+      '</div>' +
+      (avisos ? '<h4 class="mct-h4">Avisos do motor</h4>' + avisos : '') +
+      '<h4 class="mct-h4">Em cada ativo, a origem do número</h4><p class="mct-p">Ao abrir um ativo aparecem a fonte e a data de cada indicador. Dado com mais de ' +
+      (typeof CART_VALIDADE_DIAS !== 'undefined' ? CART_VALIDADE_DIAS : 45) +
+      ' dias aparece marcado como vencido.</p>' +
+      '<h4 class="mct-h4">Sem dado não vira nota baixa</h4><p class="mct-p">Com menos de 60% dos indicadores, a nota é puxada para o meio (50); com menos de 30%, o ativo fica sem nota.</p>' +
+      '<h4 class="mct-h4">Detalhes do motor</h4><div class="mct-slot mct-slot-status"></div>' +
+      '<div class="mct-bts"><button type="button" class="ln-bt" onclick="cartAtualizarMotor()">Atualizar agora</button><button type="button" class="ln-bt n" onclick="mobFolhaFechar()">Pronto</button></div>',
+    'De onde vêm os dados?',
+    'dados'
+  );
+  _mobCartHospedar(painel, ['status']);
+}
+
+/** O aviso de risco inteiro (a tela mostra só a linha de resumo). */
+function mobCartRisco() {
+  const painel = _mobCartFolha(
+    _mobCartCab('Aviso de risco') + '<div class="mct-slot mct-slot-risco"></div>',
+    'Aviso de risco',
+    'risco'
+  );
+  _mobCartHospedar(painel, ['risco']);
 }
 
 /**
@@ -3840,71 +5926,6 @@ function mobRenderBens() {
       .join('') +
     faturas +
     '</div>';
-}
-
-// ------------------------------------------------------------
-// Carteira no celular: cabeçalho e seções recolhidas
-// ------------------------------------------------------------
-// O perfil vira um chip que reabre o questionário; "Sobre o perfil" abre o
-// texto ali mesmo; os atalhos são os do desktop (personalizar, voltar à
-// recomendação, atualizar os dados). Ranking, simulação e critérios ficam
-// atrás de uma linha cada: estão a um toque, mas não empurram a lista de
-// compras para longe.
-var _mobCartSobre = false;
-
-function mobRenderCarteiraCab() {
-  const el = document.getElementById('cartMobCab');
-  if (!el || typeof cartEstado === 'undefined') return;
-  const p = cartEstado.perfil;
-  if (!p) {
-    el.innerHTML = '';
-    return;
-  }
-  const msg =
-    (typeof CART_MENSAGENS !== 'undefined' && (CART_MENSAGENS[p] || CART_MENSAGENS.Moderado)) || {};
-  const ligado = typeof cartCustomAtivo === 'function' && cartCustomAtivo();
-  el.innerHTML =
-    '<div class="mcc-topo"><span class="mcc-rot">Carteira sugerida</span>' +
-    '<button type="button" class="mcc-chip" onclick="cartEditarPerfil()" aria-label="Editar perfil e aporte">' +
-    _mobEsc(p) +
-    ' · <span class="valor-mascarado">' +
-    _mobEsc('R$ ' + Math.round(cartEstado.capital || 0).toLocaleString('pt-BR')) +
-    '</span>/mês <i class="ph ph-pencil-simple"></i></button></div>' +
-    (ligado
-      ? '<p class="mcc-tag"><i class="ph ph-sliders-horizontal"></i> Personalizada por você</p>'
-      : '') +
-    '<button type="button" class="mcc-sobre" aria-expanded="' +
-    _mobCartSobre +
-    '" onclick="mobCartAlternarSobre()">Sobre o perfil ' +
-    _mobEsc(p.toLowerCase()) +
-    ' <i class="ph ph-caret-down"></i></button>' +
-    (_mobCartSobre && msg.texto ? '<p class="mcc-msg">' + msg.texto + '</p>' : '') +
-    '<div class="mcc-botoes"><button type="button" onclick="cartAbrirCustom()"><i class="ph ph-sliders-horizontal"></i> ' +
-    (ligado ? 'Ajustar minha carteira' : 'Personalizar classes') +
-    '</button>' +
-    (ligado
-      ? '<button type="button" onclick="cartRestaurarRecomendacao()" aria-label="Voltar à sugestão padrão"><i class="ph ph-arrow-counter-clockwise"></i></button>'
-      : '') +
-    '<button type="button" onclick="cartAtualizarMotor()" aria-label="Atualizar a sugestão"><i class="ph ph-arrows-clockwise"></i></button></div>';
-}
-
-function mobCartAlternarSobre() {
-  _mobCartSobre = !_mobCartSobre;
-  mobRenderCarteiraCab();
-}
-
-/** Abre ou fecha uma seção recolhida da Carteira (rank, sim, crit). */
-function mobCartSecao(nome, abrir) {
-  const sec = document.getElementById('carteira');
-  if (!sec) return;
-  const cls = 'mob-aberto-' + nome;
-  const on = typeof abrir === 'boolean' ? abrir : !sec.classList.contains(cls);
-  sec.classList.toggle(cls, on);
-  const row = document.getElementById('mobCartRow' + nome.charAt(0).toUpperCase() + nome.slice(1));
-  if (row) row.setAttribute('aria-expanded', on ? 'true' : 'false');
-  // O gráfico da simulação é desenhado num canvas escondido: ao abrir, ele
-  // precisa do tamanho real.
-  if (on && nome === 'sim') window.dispatchEvent(new Event('resize'));
 }
 
 /** Resultado do simulador no celular: Investindo ou INSS, uma aba de cada vez. */

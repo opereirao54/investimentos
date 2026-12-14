@@ -47,6 +47,7 @@ const LOAD_ORDER = [
   'web/appliquei-projecao-caixa.js',
   'web/appliquei-faturas.js',
   'web/appliquei-categorias-palavras.js',
+  'web/appliquei-parser-lancamento.js',
   'web/appliquei-importar-fatura.js',
   'web/appliquei-importar-fatura-ui.js',
   'web/appliquei-insights-ui.js',
@@ -65,6 +66,8 @@ const LOAD_ORDER = [
   'web/appliquei-excluir-conta.js',
   'web/appliquei-privacidade.js',
   'web/appliquei-telegram.js',
+  'web/appliquei-inicio-linha.js',
+  'web/appliquei-inicio-paginas.js',
 ];
 
 // Stub mínimo de DOM/browser APIs que o código toca em parse-time.

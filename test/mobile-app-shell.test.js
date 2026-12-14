@@ -99,11 +99,18 @@ function secaoControle() {
 
 test('todo bloco do Controle aponta para uma aba que existe', () => {
   const sec = secaoControle();
+  // Desde a linha do mês (dez/2026) as abas não aparecem no celular: o
+  // Início abre as outras páginas a partir da linha. A lista de páginas que
+  // mobSegControle aceita é a fonte; a barra antiga continua com as três.
+  const lista = MOB.match(/var MOB_SEG_CONTROLE = \[([^\]]+)\]/);
+  assert.ok(lista, 'MOB_SEG_CONTROLE sumiu de appliquei-mobile.js');
+  const paginas = new Set([...lista[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]));
+  assert.deepEqual([...paginas], ['resumo', 'extrato', 'projecao', 'gastos', 'fecha']);
   const abas = new Set([...sec.matchAll(/data-mob-seg="([a-z]+)"/g)].map((m) => m[1]));
   assert.deepEqual([...abas], ['resumo', 'extrato', 'projecao']);
   const usadas = [...sec.matchAll(/data-mob-aba="([a-z]+)"/g)].map((m) => m[1]);
   assert.ok(usadas.length >= 7, `esperava os blocos marcados, achei ${usadas.length}`);
-  for (const a of usadas) assert.ok(abas.has(a), `bloco aponta para aba inexistente: ${a}`);
+  for (const a of usadas) assert.ok(paginas.has(a), `bloco aponta para página inexistente: ${a}`);
   assert.match(sec, /<section id="controle"[^>]*data-mob-aba-ativa="resumo"/);
 });
 

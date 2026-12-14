@@ -43,6 +43,23 @@ const ESTADOS = {
     "trocarTabDuvidas('privacidade')",
   ],
   simulador: ["mudarModoSim('projetar')", "mudarModoSim('meta')"],
+  // A carteira só existe depois do questionário: responde nos dois tamanhos
+  // e espera o motor (sem a API ele chega ao plano com as classes retidas).
+  carteira: [
+    '(document.querySelector(\'.cart-q-opt[data-q="tolerancia"][data-val="ate_15"]\').click(),' +
+      ' document.querySelector(\'.cart-q-opt[data-q="objetivo"][data-val="aposentadoria"]\').click(),' +
+      " (document.getElementById('cartQCapital').value = '1.000,00')," +
+      ' cartConcluirQuestionario(),' +
+      ' new Promise((r) => setTimeout(r, 3000)))',
+  ],
+};
+
+/**
+ * Estados só do celular que precisam vir ANTES dos de ESTADOS: o questionário
+ * do celular mostra uma pergunta por vez, e ESTADOS o responde.
+ */
+const ESTADOS_MOB_ANTES = {
+  carteira: ['mobCartIrPasso(2)', 'mobCartIrPasso(3)', 'mobCartIrPasso(4)'],
 };
 
 /** Estados que só existem no celular: as abas que a casca de app criou. */
@@ -51,31 +68,59 @@ const ESTADOS_MOB = {
     "mobSegControle('resumo')",
     "mobSegControle('extrato')",
     "mobSegControle('projecao')",
-    // Na Projeção os meses começam fechados: abrir um mostra as linhas do mês,
-    // "Ver no extrato" e "Simular ajuste".
-    "mobSegControle('projecao'); mobDreIrPara(0, true)",
+    // Próximos meses: tocar num mês abre a conta dele, "Ver lançamentos" e o
+    // "E se…?" do computador (projSimAbrir).
+    "linIrPara('projecao'); pgProxMes(0)",
+    // Para onde foi: categorias, limites e o que se repete todo mês; a lista
+    // de assinaturas e contas fixas abre numa folha (a mesma do computador).
+    "linIrPara('gastos')",
+    "linIrPara('gastos'); pgAssinVer()",
+    // Como o mês deve fechar: a sobra, os sonhos e o saldo trazido (Ajustar).
+    "mobFolhaFechar(); linIrPara('fecha')",
     // Os avisos de "O que notamos" abrem em tela cheia, com o cartão do desktop.
     "mobSegControle('resumo'); mobStoryAbrir(0)",
     // "Hoje" só aparece fora do mês corrente (no mês corrente não faria nada).
     'mobStoryFechar(); mudarMesVisao(1)',
     'irParaMesAtual()',
   ],
-  // Os cartões de banco/corretora abrem com as ações (Transferir, Extrato, Editar).
+  // Meu patrimônio no celular é uma tela só: a resposta, as três partes e
+  // três perguntas. Cada parte e cada pergunta abre numa folha.
   meu_patrimonio: [
+    // Em conta: bancos e corretoras (Transferir, Extrato, Editar) e as contas.
+    "mobPatAbrirParte('conta')",
     'mobPatAbrirCarteira(0)',
     'mpToggleExtrato(0)',
-    // Contas e bens abrem as ações ao toque na linha.
     "contas.length && mobListaAbrir('conta', String(contas[0].id))",
+    // Investido: classes e proventos. Bens: os bens e as dívidas.
+    "mobPatAbrirParte('inv')",
+    "mobPatAbrirParte('bens')",
     "bens.length && mobListaAbrir('bem', String(bens[0].id))",
+    // Por que mudou? (o período do gráfico), O que você deve?, E se eu
+    // adiantar?, Aguenta um imprevisto? (o que conta como reserva) e E daqui
+    // a um ano?
+    'mobPatMudou()',
+    'mobPatDeve()',
+    'mobPatCarro()',
+    'mobPatReserva()',
+    'mobPatAno()',
+    'mobFolhaFechar()',
   ],
-  // O questionário mostra uma pergunta por vez; o plano abre item a item.
+  // A Carteira no celular é uma tela só: a resposta do mês, as classes e três
+  // perguntas. Cada classe, ativo e pergunta abre numa folha, e o ranking, a
+  // simulação, os critérios e o aviso de risco do computador vão junto.
   carteira: [
-    'mobCartIrPasso(2)',
-    'mobCartIrPasso(3)',
-    'mobCartIrPasso(4)',
-    'mobCartAbrirItem(0)',
-    // Ranking, simulação, critérios e procedência ficam atrás de uma linha.
-    "['rank', 'sim', 'crit', 'dados'].forEach((n) => mobCartSecao(n, true))",
+    "mobCartClasse('acao')",
+    "mobCartClasse('rf')",
+    'mobCartAtivo(0)',
+    "mobCartRanking('acao')",
+    'mobCartPorque()',
+    'mobCartCriterios()',
+    'mobCartHist()',
+    'mobCartPerfil()',
+    "mobCartPergunta('tolerancia')",
+    'mobCartDados()',
+    'mobCartRisco()',
+    'mobFolhaFechar()',
   ],
 };
 
@@ -125,7 +170,7 @@ const EQUIVALENTES = {
   'fn:ctlFaltaPagarAbrir':
     '"Pagar" no Falta pagar do web abre o valor e o dia na própria linha; no celular o "Pagar" do Início abre a folha com os mesmos dois campos (mobBaixarConta → mobConfirmarBaixa → confirmarPagamento)',
   'fn:mpWebDetalhe':
-    'linha do balanço no web abre o detalhe dela ao lado (bancos, classes ou bens); no celular a mesma linha de "Do que ele é feito" abre o bloco correspondente ali mesmo (mobPatAbrirParte)',
+    'linha do balanço no web abre o detalhe dela ao lado (bancos, classes ou bens); no celular os quadrinhos Em conta / Investido / Bens abrem o mesmo detalhe numa folha (mobPatAbrirParte)',
   'fn:mpdMenuInstituicao':
     'menu ⋯ de cada instituição no web; no celular tocar na linha da instituição abre as mesmas ações (mobPatAbrirCarteira)',
   'fn:ctrlDreSelecionar':
@@ -133,9 +178,11 @@ const EQUIVALENTES = {
   'fn:projAbrirMes':
     'barra do "Entra e sai" no web leva ao mês; no celular o bloco saiu (cada mês da lista já traz a barrinha) e o mesmo mês abre ao tocar nele em "Mês a mês" (mobDreIrPara); o "Ver <mês>" do alerta de mês negativo segue chamando projAbrirMes',
   'fn:mpWebAlternarLiquido':
-    'Líquido/Bruto do Patrimônio no web; no celular é o mesmo seletor no topo da foto (mobPatAlternarLiquido)',
+    'Líquido/Bruto do Patrimônio no web; no celular não há seletor: a frase do topo mostra os dois ("Seu patrimônio é de <líquido>. São <bruto> menos <dívidas>")',
   'fn:mpWebPeriodo':
-    'período do gráfico do Patrimônio no web (1M…Tudo); no celular são os mesmos botões abaixo do gráfico (mobPatPeriodo)',
+    'período do gráfico do Patrimônio no web (1M…Tudo); no celular é o seletor Este mês / 12 meses / Tudo da folha "Por que mudou?" (mobPatMudou → mobPatPeriodo)',
+  'SUMMARY:O que conta como reserva?':
+    'no web a escolha do que conta como reserva fica recolhida em "Reserva cobre"; no celular a folha "Aguenta um imprevisto?" (mobPatReserva) já mostra as mesmas caixas abertas (mpReservaAlternar)',
   'fn:abrirPainelLancamento':
     'no celular o "Novo lançamento" largo sai do Controle; o "+" da barra inferior abre o menu de cadastro → Saída/Entrada/Cartão (cadastrarEm → abrirPainelLancamento, já no tipo)',
   'fn:abrirTransferenciaModal':
@@ -153,6 +200,33 @@ const EQUIVALENTES = {
     'no celular a ordem fica na gaveta "Filtros" do extrato (abrirFolhaFiltros → Ordenar → Ver N lançamentos); fora de "Recentes" vira etiqueta removível',
   '#sonhoCategoria':
     'no celular a categoria do sonho é escolhida pelos blocos de tocar da primeira tela do cadastro (mobSonhoCategoria), que escrevem no mesmo select',
+  // Início do celular em páginas (Dez/2026, appliquei-inicio-paginas.js).
+  'fn:ctlIrParaTipo':
+    'entrou/saiu/guardou do resumo do web levam ao extrato filtrado; no celular são os blocos Entra/Sai/Guarda no topo de Lançamentos (pgLancTile), e Cartão, Investimentos ou Sonhos sozinhos ficam em Filtros → Tipo',
+  'fn:filtrarExtrato':
+    "abas de tipo do extrato do web; no celular os blocos Entra/Sai/Guarda de Lançamentos (pgLancTile) e, um tipo por vez como no web, a gaveta Filtros → Tipo (mudarRascunhoFiltros('tipo')); o ativo vira etiqueta removível",
+  'fn:filtrarExtratoPorBusca':
+    'busca do extrato do web; no celular é o campo "Buscar ou lançar" fixo em Lançamentos (pgBuscaDigitar → filtrarExtratoPorBusca), que também lança o que não acha',
+  'fn:verCategoriaNoExtrato':
+    'categoria do plano no web leva ao extrato filtrado; no celular é tocar na categoria em Para onde foi e "Ver os N lançamentos" na folha dela (pgFoiCategoria → pgFoiVerLancamentos → filtrarExtratoPorCategoria)',
+  'fn:definirLimiteRapido':
+    '"+ Limite" da categoria no web; no celular é tocar na categoria em Para onde foi e usar − / + e "Salvar o limite" na folha dela (pgFoiCategoria → pgFoiSalvarLimite → definirLimiteCategoria); "Ver todos os limites e a soma" abre o mesmo abrirMontarPlano',
+  'fn:mudarMesesDRE':
+    'período da projeção no web; no celular 12 meses, 2, 3 e 4 anos ficam no topo de Próximos meses (pgProxPeriodo, mesmo estado qtdMesesDRE); o "Passado" vira o seletor de mês do Início: cada mês passado abre em Lançamentos, Para onde foi e Como o mês fechou (com a sobra dos meses anteriores)',
+  'fn:projVerNoExtrato':
+    '"Ver no extrato" do mês da projeção no web; no celular é "Ver lançamentos" na conta do mês em Próximos meses (pgProxVerLancamentos: vai ao mês e abre Lançamentos)',
+  // Carteira no celular numa tela só (Dez/2026): o cabeçalho do perfil e a
+  // educação do computador moram nas folhas.
+  'fn:cartEditarPerfil':
+    '"Refazer questionário" do web; no celular é o chip do perfil no topo da Carteira → folha "Seu perfil e o aporte" → "Refazer as perguntas" (mobCartPerfil → mobCartRefazer → cartEditarPerfil); cada resposta também se muda sozinha ali (mobCartPergunta)',
+  '#cartPerfilMsg':
+    'texto do perfil (toque para ler) no web; no celular ele aparece inteiro na folha "Seu perfil e o aporte" (mobCartPerfil)',
+  'fn:cartTrocarLente':
+    'lentes de análise do web; no celular ficam em "Por que esses ativos?", com os pesos de cada pilar (mobCartPorque → mobCartLente → cartTrocarLente)',
+  'fn:cartAbrirCustom':
+    '"Personalizar" do web; no celular é a folha "Seu perfil e o aporte" → "Personalizar a divisão" (mobCartPerfil → mobCartPersonalizar → cartAbrirCustom), com − e + no lugar dos controles deslizantes',
+  'SUMMARY:Entenda cada classe':
+    'no web a explicação das classes fica recolhida em "Entenda cada classe"; no celular cada classe explica a si mesma na folha dela ("O que são ações?", mobCartClasse → mobCartEdu)',
   'fn:filtrarExtratoPorOrigem':
     'no celular conta/cartão fica na gaveta "Filtros" do extrato (abrirFolhaFiltros → Conta ou cartão → Ver N lançamentos); a ativa vira etiqueta removível',
 };
@@ -208,15 +282,6 @@ function abrirRecolhiveisNaPagina() {
   sec.querySelectorAll('details').forEach((d) => (d.open = true));
   sec.querySelectorAll('[data-aberto]').forEach((d) => (d.dataset.aberto = '1'));
   sec.querySelectorAll('.rich-expand').forEach((d) => d.classList.add('aberto'));
-  // Linhas do balanço do Patrimônio no celular: cada uma abre o seu detalhe
-  // (bancos, classes, bens) no lugar. Um clique por detalhe ainda fechado.
-  const vistos = new Set();
-  sec.querySelectorAll('[data-mpm-parte][aria-expanded="false"]').forEach((b) => {
-    const qual = b.getAttribute('data-mpm-parte');
-    if (vistos.has(qual)) return;
-    vistos.add(qual);
-    b.click();
-  });
 }
 
 /** Roda NA PÁGINA: troca de aba pelo botão da sidebar (o caminho real). */
@@ -238,7 +303,8 @@ async function percorrer(page, modo, recarregar) {
     await page.evaluate(irParaAbaNaPagina, aba);
     await page.waitForTimeout(600);
     await page.evaluate(abrirRecolhiveisNaPagina);
-    const estados = [null].concat(ESTADOS[aba] || [], modo === 'mob' ? ESTADOS_MOB[aba] || [] : []);
+    const soMob = (o) => (modo === 'mob' ? o[aba] || [] : []);
+    const estados = [null].concat(soMob(ESTADOS_MOB_ANTES), ESTADOS[aba] || [], soMob(ESTADOS_MOB));
     const acc = {};
     for (const e of estados) {
       if (e) {
@@ -284,6 +350,7 @@ module.exports = {
   ABAS,
   ESTADOS,
   ESTADOS_MOB,
+  ESTADOS_MOB_ANTES,
   OVERLAYS,
   EQUIVALENTES,
   coletarNaPagina,

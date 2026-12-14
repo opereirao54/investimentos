@@ -376,10 +376,14 @@ test('a gaveta trabalha num rascunho: nada muda até "Ver N lançamentos"', () =
   // Tocar de novo na mesma categoria desmarca.
   s.mudarRascunhoFiltros('categoria', 'alimentacao');
   assert.equal(s.extratoRascunho.categoria, '');
+  // O tipo (Cartão, Investimentos, Sonhos…) também é rascunho.
+  s.mudarRascunhoFiltros('tipo', 'cartao');
+  assert.equal(s.extratoRascunho.tipo, 'cartao');
+  assert.notEqual(s.extratoTipoAtivo, 'cartao', 'o tipo de verdade ainda não mudou');
   s.limparRascunhoFiltros();
   assert.equal(
     JSON.stringify(s.extratoRascunho),
-    '{"ordem":"recentes","origem":"","categoria":""}'
+    '{"tipo":"todos","ordem":"recentes","origem":"","categoria":""}'
   );
 });
 

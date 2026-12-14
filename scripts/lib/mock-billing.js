@@ -476,7 +476,18 @@ const asaasState = {
   // valor abaixo do piso do gateway — como o Asaas faz.
   strictUpdatePayment: false,
   minPaymentValue: 5,
+
+  // Estorno recusado pelo Asaas (instabilidade, chave sem a permissão
+  // PAYMENT_REFUND:WRITE): true para todas as cobranças, ou um Set de ids.
+  failRefund: false,
 };
+
+function asaasErro(status, code, description) {
+  const err = new Error('asaas_error_' + status);
+  err.status = status;
+  err.data = { errors: [{ code, description }] };
+  return err;
+}
 
 const mockAsaas = {
   // O mock faz o papel do sandbox; asaasState.ambiente troca para simular a
@@ -528,6 +539,9 @@ const mockAsaas = {
         value,
         // Só a primeira pode nascer capturada; as projetadas ficam PENDING.
         status: i === 0 && paidOnCreate ? 'CONFIRMED' : 'PENDING',
+        // Cobrança capturada já tem data de pagamento no Asaas.
+        paymentDate:
+          i === 0 && paidOnCreate ? new Date(store.now).toISOString().slice(0, 10) : undefined,
         dueDate: addMonthsToYmd(nextDueDate, i),
         dateCreated: new Date(store.now).toISOString().slice(0, 10),
         __criadaMs: store.now,
@@ -554,6 +568,10 @@ const mockAsaas = {
       // Sem `subscription`: é exatamente assim que o webhook distingue o
       // avulso (`const isOneShot = !payment.subscription`).
       status: creditCard && asaasState.cardCapturesImmediately ? 'CONFIRMED' : 'PENDING',
+      paymentDate:
+        creditCard && asaasState.cardCapturesImmediately
+          ? new Date(store.now).toISOString().slice(0, 10)
+          : undefined,
       dueDate,
       dateCreated: new Date(store.now).toISOString().slice(0, 10),
       __criadaMs: store.now,
@@ -649,6 +667,44 @@ const mockAsaas = {
     data: Array.from(asaasState.payments.values()).filter((p) => p.subscription === subId),
   }),
   getPaymentLink: async (id) => asaasState.payments.get(id),
+  // Como o Asaas: estorno só de cobrança paga; boleto tem caminho próprio
+  // (o pagador informa a conta num link). Cartão volta na hora; Pix fica
+  // "em andamento" até o banco devolver. O PAYMENT_REFUNDED vem depois, pelo
+  // webhook — o teste dispara.
+  refundPayment: async (id) => {
+    const p = asaasState.payments.get(id);
+    if (!p) throw asaasErro(404, 'invalid_payment', 'Cobrança não encontrada.');
+    const falha = asaasState.failRefund;
+    if (falha === true || (falha && falha.has && falha.has(id))) {
+      throw asaasErro(500, 'internal_error', 'Erro ao estornar.');
+    }
+    if (!PAID_ASAAS_STATUSES.has(p.status)) {
+      throw asaasErro(400, 'invalid_action', 'Só é possível estornar cobranças recebidas.');
+    }
+    if (p.billingType === 'BOLETO') {
+      throw asaasErro(400, 'invalid_billingType', 'Boleto é estornado por outro caminho.');
+    }
+    p.status = p.billingType === 'CREDIT_CARD' ? 'REFUNDED' : 'REFUND_IN_PROGRESS';
+    p.__estornos = (p.__estornos || 0) + 1;
+    return Object.assign({}, p);
+  },
+  refundBankSlip: async (id) => {
+    const p = asaasState.payments.get(id);
+    if (!p) throw asaasErro(404, 'invalid_payment', 'Cobrança não encontrada.');
+    const falha = asaasState.failRefund;
+    if (falha === true || (falha && falha.has && falha.has(id))) {
+      throw asaasErro(500, 'internal_error', 'Erro ao estornar.');
+    }
+    if (!PAID_ASAAS_STATUSES.has(p.status)) {
+      throw asaasErro(400, 'invalid_action', 'Só é possível estornar cobranças recebidas.');
+    }
+    if (p.billingType !== 'BOLETO' && p.billingType !== 'UNDEFINED') {
+      throw asaasErro(400, 'invalid_billingType', 'A cobrança não é boleto.');
+    }
+    p.status = 'REFUND_REQUESTED';
+    p.__estornos = (p.__estornos || 0) + 1;
+    return { requestUrl: 'https://sandbox.asaas/estorno-boleto/' + id };
+  },
 };
 
 // ---------- Setup + handler loading ----------

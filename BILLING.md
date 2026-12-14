@@ -37,6 +37,7 @@
 6. **Webhook** — o Asaas notifica `POST /api/billing/webhook` em cada evento. O endpoint atualiza `subscriptionStatus` e `lastPaymentStatus` e grava o documento em `payments/{paymentId}`.
 7. **Liberação automática** — o frontend faz polling a cada 30s; assim que o status passa a `active` o gate desaparece.
 8. **Cancelamento/inadimplência** — `SUBSCRIPTION_DELETED`/`PAYMENT_OVERDUE` bloqueiam **depois** de a janela já paga acabar (`paidUntil`); até lá o utilizador mantém o mês que comprou. Estorno e chargeback bloqueiam de imediato.
+9. **Desistência em 7 dias** — dentro do prazo, "Desistir e receber de volta" em Minha assinatura para a assinatura, estorna o valor integral e revoga a janela paga (ver "Desistência em 7 dias" abaixo).
 
 ## Ciclo de acesso: crédito de tempo, nunca reinício
 
@@ -73,7 +74,51 @@ Consequências que o desenho garante:
 
 `OVERDUE` não revoga um mês já pago: a fatura que vence é sempre a seguinte, e
 boleto/PIX levam 1-3 dias úteis a compensar. Estorno e chargeback bloqueiam na
-hora, porque aí o pagamento deixou de existir.
+hora, porque aí o pagamento deixou de existir. A exceção é o **estorno durante
+a avaliação grátis** que ainda não acabou: o dinheiro voltou, mas os dias
+grátis eram dele, então o status volta a `trial` até `trialEndsAt` (chargeback
+continua bloqueando).
+
+## Desistência em 7 dias (CDC art. 49)
+
+`api/_lib/arrependimento.js`. Os Termos prometem: desistir em até 7 dias do
+primeiro pagamento e receber o valor integral pelo mesmo meio. O pedido é
+feito pelo app (Minha assinatura → "Desistir e receber de volta"), que chama
+`POST /api/billing/cancel` com `{ op: 'arrependimento' }` (sem endpoint novo:
+o teto da Vercel Hobby é de 12 funções). `/api/billing/me` devolve
+`arrependimento` (pode pedir?, até quando, quanto volta, por qual meio e o
+pedido já feito); a tela só desenha isso.
+
+- **Prazo**: do primeiro pagamento da conta (`billing.firstPaidAt`; contas
+  antigas usam o pagamento mais antigo do histórico) até as 23:59:59 de
+  Brasília do 7º dia seguinte. Quem pediu dentro do prazo e o estorno falhou
+  pode tentar de novo depois dele.
+- **Ordem**: (1) para a assinatura no Asaas — se falhar, nada é devolvido e a
+  resposta é `502 cancelamento_falhou`; (2) estorna cada pagamento ainda pago,
+  pelo valor integral (`POST /payments/{id}/refund`; boleto usa
+  `/payments/{id}/bankSlip/refund`, que devolve um link onde o pagador informa
+  a conta); (3) se algum estorno passou, revoga a janela paga (`paidUntil` =
+  agora), grava `lastPaymentStatus: REFUND_REQUESTED`, devolve o resto da
+  avaliação grátis, anula o cashback que o pagamento gerou para o indicador e
+  devolve ao saldo o Applicash que o usuário tinha usado. Se nenhum passou,
+  `502 estorno_falhou` e a janela fica intacta.
+- **Registro**: `billing.reembolso` (`estado` processando → feito / parcial /
+  falhou, `itens` por cobrança com `devolvido`, `em_andamento`,
+  `aguardando_conta` ou `negado`, e a `assinaturaId` parada). Uma transação
+  trava o pedido em `processando` (2 min) para o toque duplo não devolver duas
+  vezes.
+- **Webhook**: `PAYMENT_REFUNDED` marca o item como devolvido;
+  `PAYMENT_REFUND_DENIED` (boleto) marca como negado e reabre "Tentar de
+  novo". Um aviso de pagamento confirmado que chega depois, de uma cobrança já
+  devolvida pelo app, é ignorado (não soma janela, crédito nem ciclo de cupom).
+- **Chave da API** precisa da permissão `PAYMENT_REFUND:WRITE`.
+- **Lacuna conhecida**: estorno feito à mão no painel da Asaas não revoga
+  `paidUntil` (ver `docs/PENDENCIAS-LANCAMENTO.md`). Prefira devolver pelo app.
+
+Testes: `test/pagamentos-arrependimento.test.js` (servidor, 15 cenários) e
+`test/arrependimento-tela.test.js` (o que a tela mostra). Na caça de furos,
+PAG11 (estorno feito e conta ainda ativa sem motivo) e PAG12 (item dado como
+devolvido com a cobrança ainda paga no Asaas, ou estornada duas vezes).
 
 ## Esquema Firestore
 
@@ -193,7 +238,9 @@ O código já está pronto; a virada é configuração. Em ordem:
 1. **Conta Asaas de produção aprovada** (documentos da empresa enviados e conta
    bancária para saque cadastrada). Sem aprovação, o Asaas recusa cobranças.
 2. **Chave de produção**: Asaas (conta de produção, não a do sandbox) →
-   Integrações → API → gerar chave. Ela começa com `$aact_prod_`.
+   Integrações → API → gerar chave. Ela começa com `$aact_prod_`. Se a chave
+   for criada com permissões escolhidas, inclua a de estorno
+   (`PAYMENT_REFUND:WRITE`), usada pelo botão de desistência em 7 dias.
 3. **Vercel → Settings → Environment Variables**: troque os valores do
    sandbox pelos de produção, na mesma estrutura de hoje (um projeto, um
    ambiente só — decisão de 26/10/2026, sem homologação separada):
@@ -214,7 +261,8 @@ O código já está pronto; a virada é configuração. Em ordem:
 5. **Redeploy** de produção (variável nova só vale em deploy novo).
 6. **Teste com dinheiro de verdade**: assine com o seu cartão, confira o
    acesso, o webhook `200` no painel do Asaas e a fatura no "Minha assinatura";
-   depois estorne pelo painel e confira que o acesso cai.
+   depois use "Desistir e receber de volta" no app e confira o estorno no
+   painel e que o acesso cai.
 
 **Contas criadas no sandbox.** O `customerId` delas é do sandbox e não existe
 na produção. Não precisa migrar à mão: o `/subscribe` confere
@@ -236,7 +284,7 @@ assinatura no Asaas") ou dê cortesia antes de divulgar.
 3. Token de autenticação: o mesmo valor de `ASAAS_WEBHOOK_TOKEN`.
 4. Versão da API: v3.
 5. Eventos: marcar **todos os de Cobrança e Assinatura** (`PAYMENT_*`, `SUBSCRIPTION_*`). No mínimo:
-   - `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`, `PAYMENT_REFUNDED`, `PAYMENT_DELETED`
+   - `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`, `PAYMENT_REFUNDED`, `PAYMENT_REFUND_IN_PROGRESS`, `PAYMENT_REFUND_DENIED`, `PAYMENT_DELETED`
    - `SUBSCRIPTION_DELETED`, `SUBSCRIPTION_INACTIVATED`
 6. Modo: `Sequencial` (mantém ordem por evento).
 7. Salvar — o Asaas envia um teste; deve responder `200 OK`.
@@ -272,6 +320,7 @@ Notas:
 | `POST` | `/api/billing/init`      | Bearer ID token             | cria cliente Asaas + define `trialEndsAt`                                              |
 | `GET`  | `/api/billing/me`        | Bearer ID token             | devolve `{ access, billing, referrals, payments, ... }` (consolida o antigo `/status`) |
 | `POST` | `/api/billing/subscribe` | Bearer ID token             | cria assinatura, devolve `invoiceUrl`                                                  |
+| `POST` | `/api/billing/cancel`    | Bearer ID token             | cancela a assinatura; com `{ op: 'arrependimento' }`, desistência em 7 dias + estorno  |
 | `POST` | `/api/billing/webhook`   | header `asaas-access-token` | atualiza billing/payments                                                              |
 
 ## Segurança

@@ -270,8 +270,67 @@ async function pushCreditToOpenInvoice(indicatorUid) {
   return applied.applied;
 }
 
+/**
+ * Anula o crédito Applicash que o pagamento `paymentId` do indicado gerou
+ * para o indicador: o dinheiro voltou (estorno, chargeback, desistência nos 7
+ * dias). Idempotente — crédito já anulado (`voidedAt`) não conta de novo — por
+ * isso o pedido de desistência pode anular na hora e o webhook
+ * PAYMENT_REFUNDED, que chega depois, não faz nada.
+ */
+async function reverseReferralCredit(indicatorUid, paymentId) {
+  if (!indicatorUid || !paymentId) return false;
+  const indicatorBillingRef = db()
+    .collection('users')
+    .doc(indicatorUid)
+    .collection('billing')
+    .doc('account');
+  // O crédito de um pagamento pode estar PARTIDO (reservePendingCredits
+  // parte o documento quando só uma fatia cabe na fatura): o original,
+  // gasto, e a sobra, pendente, com o mesmo paymentId. Anular só o original
+  // deixava a sobra valendo desconto depois do estorno/chargeback. Achado
+  // pela caça de pagamentos.
+  const docs = [];
+  const original = await indicatorBillingRef.collection('credits').doc(paymentId).get();
+  if (original.exists) docs.push(original);
+  const irmaos = await indicatorBillingRef
+    .collection('credits')
+    .where('paymentId', '==', paymentId)
+    .get();
+  for (const d of irmaos.docs) if (d.id !== paymentId) docs.push(d);
+
+  let earnings = 0;
+  let pending = 0;
+  for (const d of docs) {
+    const c = d.data() || {};
+    if (c.voidedAt) continue; // já revertido
+    await d.ref.set(
+      {
+        voidedAt: fieldValue().serverTimestamp(),
+        voidedReason: 'payment_refunded',
+      },
+      { merge: true }
+    );
+    const amount = c.amountCents || 0;
+    // Pendente: desconto ainda não aplicado → estorna pending + total.
+    // Já aplicado: o desconto já consumido fica mantido na fatura passada,
+    // mas o earnings total é corrigido para refletir o estorno.
+    earnings += amount;
+    if (!c.appliedAt) pending += amount;
+  }
+  if (!earnings && !pending) return false;
+
+  const stats = { totalReferralEarningsCents: fieldValue().increment(-earnings) };
+  if (pending) stats.pendingDiscountCents = fieldValue().increment(-pending);
+  await indicatorBillingRef.set(
+    { updatedAt: fieldValue().serverTimestamp(), stats },
+    { merge: true }
+  );
+  return true;
+}
+
 module.exports = {
   applyPendingCreditsTo,
+  reverseReferralCredit,
   pushCreditToOpenInvoice,
   reservePendingCredits,
   releaseReservation,

@@ -94,6 +94,7 @@ function criarMundoPagamentos(opts = {}) {
   asaasState.strictUpdatePayment = opts.asaasRigoroso != null ? opts.asaasRigoroso : true;
   asaasState.minPaymentValue = PISO_GATEWAY_CENTS / 100;
   asaasState.failUpdateSubscription = false;
+  asaasState.failRefund = false;
 
   return { pessoas: new Map(), t0: store.now };
 }
@@ -188,6 +189,8 @@ async function anunciarFaturasNovas(uid) {
  */
 async function pagar(uid, cobranca, opts = {}) {
   const p = typeof cobranca === 'string' ? asaasState.payments.get(cobranca) : cobranca;
+  // Cobrança "a escolher" (Pix ou boleto): o Asaas grava o meio usado.
+  if (opts.meio) p.billingType = opts.meio;
   p.status = 'CONFIRMED';
   p.paymentDate = new Date(store.now).toISOString().slice(0, 10);
   await evento('PAYMENT_CONFIRMED', { payment: Object.assign({}, p) }, 'conf:' + p.id);
@@ -219,6 +222,11 @@ async function estornar(uid, cobranca) {
 
 async function cancelar(uid) {
   return call(H.cancel, { headers: autorizado(uid), body: {} });
+}
+
+/** Desistência nos 7 dias (CDC art. 49): o botão "Desistir e receber de volta". */
+async function desistir(uid) {
+  return call(H.cancel, { headers: autorizado(uid), body: { op: 'arrependimento' } });
 }
 
 /**
@@ -294,7 +302,16 @@ function verificar(mundo, opts = {}) {
     // contagem naquele dia; o usuário pagava dois ciclos e recebia 50 dias.
     const agora = paidUntilMs(b);
     const antes = mundo.__paidUntil && mundo.__paidUntil[uid];
-    if (antes != null && agora != null && agora < antes) {
+    // A única exceção: a desistência nos 7 dias devolve o dinheiro e, com
+    // ele, a janela comprada (api/_lib/arrependimento.js).
+    const reemb = b.reembolso || null;
+    const revogadaNaDesistencia = !!(
+      reemb &&
+      reemb.concluidoEmMs &&
+      agora != null &&
+      agora <= reemb.concluidoEmMs
+    );
+    if (antes != null && agora != null && agora < antes && !revogadaNaDesistencia) {
       falhas.push(
         rotulo +
           ' PAG01 paidUntil ANDOU PARA TRÁS: ' +
@@ -414,6 +431,51 @@ function verificar(mundo, opts = {}) {
       }
     }
 
+    // PAG11 — desistiu, recebeu de volta, ficou sem acesso. Só a cortesia
+    // do admin ou um pagamento NOVO (que estica a janela para depois do
+    // pedido) liberam de novo. O defeito que isto pega: um aviso tardio da
+    // Asaas (fatura projetada apagada) trocava o status do último pagamento
+    // e a janela paga, intacta, devolvia o acesso a quem já tinha o dinheiro.
+    const accDesist = computeAccess(b, store.now);
+    // Assinar de novo (uma assinatura NOVA, paga) é outra contratação.
+    const assinouDeNovo = !!(
+      b.subscriptionId &&
+      reemb &&
+      reemb.assinaturaId !== undefined &&
+      b.subscriptionId !== reemb.assinaturaId
+    );
+    if (
+      reemb &&
+      reemb.concluidoEmMs &&
+      accDesist.status === 'active' &&
+      accDesist.reason !== 'courtesy' &&
+      !assinouDeNovo &&
+      !(agora != null && agora > reemb.concluidoEmMs)
+    ) {
+      falhas.push(
+        rotulo + ' PAG11 desistiu e recebeu de volta, mas segue ativo (' + accDesist.reason + ')'
+      );
+    }
+
+    // PAG12 — o pedido diz que o dinheiro voltou; o Asaas tem de concordar.
+    // Item "devolvido"/"em andamento" com a cobrança ainda paga no gateway é
+    // a tela prometendo um estorno que não aconteceu.
+    for (const item of (reemb && reemb.itens) || []) {
+      if (!['devolvido', 'em_andamento', 'aguardando_conta'].includes(item.estado)) continue;
+      const cob = asaasState.payments.get(item.id);
+      if (cob && ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'].includes(cob.status)) {
+        falhas.push(
+          rotulo + ' PAG12 pedido diz ' + item.estado + ' mas ' + item.id + ' segue paga no Asaas'
+        );
+      }
+      // Boleto recusado pelo banco pode (e deve) ser pedido de novo.
+      if (cob && (cob.__estornos || 0) > 1 + (cob.__negados || 0)) {
+        falhas.push(
+          rotulo + ' PAG12 cobrança ' + item.id + ' estornada ' + cob.__estornos + ' vezes'
+        );
+      }
+    }
+
     // PAG08 — acesso liberado tem de ter uma razão de dinheiro por trás.
     const acc = computeAccess(b, store.now);
     if (acc.status === 'active') {
@@ -498,6 +560,7 @@ module.exports = {
   vencer,
   estornar,
   cancelar,
+  desistir,
   verMinhaConta,
   superpoder,
   adminAcao,

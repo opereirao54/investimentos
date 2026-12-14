@@ -4,15 +4,18 @@
 
 <pasta-voz> é a saída do narrar-gemini.py (partes.json + seg*.wav, já no tempo
 do vídeo). Para cada frase, acha no áudio os trechos com voz (as pausas mais
-longas que 0,12 s separam um trecho do outro), casa as pausas com a pontuação
-do texto e distribui as palavras de cada trecho pelo número de sílabas
-(grupos de vogais). Não é alinhamento fonético, mas erra pouco: cada pausa da
-fala vira um ponto de acerto.
+longas que 0,12 s ou 0,08 s separam um trecho do outro), reparte as palavras
+pelos trechos de modo que as sílabas por segundo fiquem parecidas (de
+preferência cortando na pontuação) e distribui as palavras de cada trecho
+pelo número de sílabas (grupos de vogais). Não é alinhamento fonético, mas
+erra pouco: cada pausa da fala vira um ponto de acerto.
 
 Saída: [{"i": frase, "t0": s, "t1": s, "w": "palavra"}, ...] em segundos do
 vídeo (sem a capa de 0,1 s, que o render não vê).
 """
+import itertools
 import json
+import math
 import os
 import re
 import sys
@@ -30,7 +33,7 @@ def silabas(p):
     return max(1, len(VOGAIS.findall(p)))
 
 
-def trechos(arq):
+def trechos(arq, pausa=0.12):
     """Trechos com voz [(ini, fim)] em segundos dentro do arquivo."""
     a, sr = sf.read(arq, dtype='float32')
     if a.ndim > 1:
@@ -48,7 +51,7 @@ def trechos(arq):
             sil = 0
         elif ini is not None:
             sil += 1
-            if sil * 0.02 >= 0.12:
+            if sil * 0.02 >= pausa - 1e-9:
                 out.append((ini * 0.02, (k - sil + 1) * 0.02))
                 ini, sil = None, 0
     if ini is not None:
@@ -56,30 +59,73 @@ def trechos(arq):
     return out
 
 
+def alinhar(palavras, tr):
+    """Reparte as palavras pelos trechos com voz (um corte por pausa).
+
+    Programação dinâmica: cada trecho recebe um grupo contíguo de palavras. O
+    custo é o quanto as sílabas por segundo de cada trecho se afastam da média
+    da frase (um trecho com 12 sílabas em 0,9 s não pode ser real) mais uma
+    multa por cortar fora da pontuação, maior quando a pausa é longa. Assim a
+    vírgula que a voz não pausou não vira ponto de acerto no lugar errado.
+    Devolve (custo por sílaba, [(primeira palavra, última palavra + 1)]).
+    """
+    n, m = len(palavras), len(tr)
+    sil = [silabas(p) for p in palavras]
+    pref = [0]
+    for x in sil:
+        pref.append(pref[-1] + x)
+    durs = [max(b - a, 0.05) for a, b in tr]
+    media = pref[-1] / sum(durs)
+    pont = [bool(re.search(r'[,.:;!?…]$', p)) for p in palavras]
+    fim = [bool(re.search(r'[.!?…]$', p)) for p in palavras]  # fim de frase: pausa esperada
+    pausas = [tr[k + 1][0] - tr[k][1] for k in range(m - 1)]
+    INF = 1e18
+    dp = [[INF] * (n + 1) for _ in range(m + 1)]
+    ant = [[0] * (n + 1) for _ in range(m + 1)]
+    dp[0][0] = 0.0
+    for k in range(1, m + 1):
+        for j in range(k, n - (m - k) + 1):
+            for i in range(k - 1, j):
+                if dp[k - 1][i] >= INF:
+                    continue
+                s = pref[j] - pref[i]
+                c = s * math.log((s / durs[k - 1]) / media) ** 2
+                c += 3 * sum(fim[i : j - 1])  # fim de frase sem pausa dentro do trecho
+                if k > 1:
+                    longa = pausas[k - 2] >= 0.25
+                    if not pont[i - 1]:
+                        c += 2 + (6 if longa else 0)
+                    elif longa and not fim[i - 1]:
+                        c += 4  # pausa longa na vírgula, e não no ponto
+                if dp[k - 1][i] + c < dp[k][j]:
+                    dp[k][j] = dp[k - 1][i] + c
+                    ant[k][j] = i
+    cortes, j = [], n
+    for k in range(m, 0, -1):
+        i = ant[k][j]
+        cortes.append((i, j))
+        j = i
+    return dp[m][n] / max(pref[-1], 1), cortes[::-1]
+
+
 saida = []
 for i, (txt, (t0, arq, dur, _vel)) in enumerate(zip(frases, partes)):
     palavras = txt.replace('...', '…').split()
-    # blocos de texto separados pela pontuação que costuma virar pausa
-    blocos, atual = [], []
-    for p in palavras:
-        atual.append(p)
-        if re.search(r'[,.:;!?…]$', p):
-            blocos.append(atual)
-            atual = []
-    if atual:
-        blocos.append(atual)
-    tr = trechos(arq)
-    # junta os trechos de voz até ficarem tantos quantos os blocos (as menores
-    # pausas somem primeiro); se houver menos trechos, junta blocos
-    while len(tr) > len(blocos):
-        k = min(range(len(tr) - 1), key=lambda j: tr[j + 1][0] - tr[j][1])
-        tr[k : k + 2] = [(tr[k][0], tr[k + 1][1])]
-    while len(blocos) > len(tr) and len(blocos) > 1:
-        k = min(range(len(blocos) - 1), key=lambda j: len(blocos[j]) + len(blocos[j + 1]))
-        blocos[k : k + 2] = [blocos[k] + blocos[k + 1]]
-    if not tr:
-        tr = [(0, dur)]
-    for bloco, (a, b) in zip(blocos, tr):
+    melhor = None
+    for pausa in (0.12, 0.08):
+        tr = trechos(arq, pausa)
+        # mais trechos que palavras: junta as pausas mais curtas
+        while len(tr) > len(palavras):
+            k = min(range(len(tr) - 1), key=lambda j: tr[j + 1][0] - tr[j][1])
+            tr[k : k + 2] = [(tr[k][0], tr[k + 1][1])]
+        if not tr:
+            tr = [(0, dur)]
+        custo, grupos = alinhar(palavras, tr)
+        if melhor is None or custo < melhor[0] - 1e-9:
+            melhor = (custo, tr, grupos)
+    _custo, tr, grupos = melhor
+    for (a, b), (g0, g1) in zip(tr, grupos):
+        bloco = palavras[g0:g1]
         s = [silabas(p) for p in bloco]
         tot, acc = sum(s), 0
         for p, n in zip(bloco, s):

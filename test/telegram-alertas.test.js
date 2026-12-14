@@ -844,3 +844,189 @@ test('sonho: o que já estava conquistado quando o alerta nasceu não manda para
   assert.match(m[0].payload.text, /conquistou o sonho Viagem/);
   assert.doesNotMatch(m[0].payload.text, /Carro/);
 });
+
+// ─── cobrança em dobro, reajuste e limite por categoria ─────────────────────
+
+// Uma cobrança por mês de julho a setembro, e o que vier em outubro.
+function serieMensal(desc, valores, extra) {
+  return valores.map((v, i) =>
+    tx(
+      Object.assign(
+        {
+          id: `${desc}_${i}`,
+          categoria: 'cartao_credito',
+          cartaoId: 'card_nu',
+          descricao: desc,
+          valor: v,
+          mes: 4 + i,
+          pago: true,
+        },
+        extra || {}
+      )
+    )
+  );
+}
+
+test('cobrança em dobro: o card "foi cobrada 2 vezes" do app vira alerta da manhã, 1× no mês', () => {
+  const C = require(path.join(ROOT, 'api/_lib/telegram-consultas.js'));
+  const d = dadosPuros();
+  // maio a outubro, e em outubro duas vezes.
+  d.transacoes.push(...serieMensal('Netflix', [44.9, 44.9, 44.9, 44.9, 44.9, 44.9]));
+  d.transacoes.push(
+    tx({ id: 'nf_dupla', categoria: 'cartao_credito', descricao: 'Netflix', valor: 44.9 })
+  );
+  const av = A.avaliar(d, C.agoraBrasilia(MANHA), 'manha').filter(
+    (a) => a.tipo === 'cobranca_dupla'
+  );
+  assert.equal(av.length, 1);
+  assert.equal(av[0].chave, 'dupla:duplicada:netflix:2026-10');
+  assert.match(av[0].texto, /Netflix<\/b> aparece <b>2 vezes<\/b> em outubro/);
+
+  // Dispensado no "O que notamos" do app: não vem para o Telegram.
+  d.insightsDispensados = { 'duplicada:netflix:2026-10': Date.now() };
+  assert.equal(
+    A.avaliar(d, C.agoraBrasilia(MANHA), 'manha').filter((a) => a.tipo === 'cobranca_dupla').length,
+    0
+  );
+});
+
+test('reajuste: só o que subiu e se manteve, 1× por preço novo (não por mês)', () => {
+  const C = require(path.join(ROOT, 'api/_lib/telegram-consultas.js'));
+  const d = dadosPuros();
+  d.transacoes.push(...serieMensal('Academia', [99, 99, 99, 99, 129, 129]));
+  const av = A.avaliar(d, C.agoraBrasilia(NOITE), 'noite').filter((a) => a.tipo === 'reajuste');
+  assert.equal(av.length, 1);
+  assert.equal(av[0].chave, 'reaj:academia:12900');
+  assert.match(
+    av[0].texto,
+    /Academia<\/b> subiu de R\$\s99,00 para <b>R\$\s129,00<\/b> \(\+30,3%\)/
+  );
+  assert.match(av[0].texto, /R\$\s360,00<\/b> a mais em 12 meses/);
+
+  // No mês seguinte o detector ainda vê o mesmo reajuste: a chave é a mesma.
+  d.transacoes.push(...serieMensal('Academia', [129], { id: 'ac_nov', mes: 10 }));
+  const nov = new Date('2026-11-10T23:30:00Z');
+  const av2 = A.avaliar(d, C.agoraBrasilia(nov), 'noite').filter((a) => a.tipo === 'reajuste');
+  assert.ok(av2.every((a) => a.chave === 'reaj:academia:12900'));
+
+  // Preço que caiu fica no app.
+  const d2 = dadosPuros();
+  d2.transacoes.push(...serieMensal('Academia', [129, 129, 129, 129, 99, 99]));
+  assert.equal(
+    A.avaliar(d2, C.agoraBrasilia(NOITE), 'noite').filter((a) => a.tipo === 'reajuste').length,
+    0
+  );
+});
+
+test('limite por categoria: perto (variável em 80% do livre) e passou, com a régua do app', () => {
+  const C = require(path.join(ROOT, 'api/_lib/telegram-consultas.js'));
+  const d = dadosPuros();
+  // Alimentação: Mercado 300 no cartão (variável) contra limite 350 → 86% do livre.
+  // Moradia: Aluguel 1800 + Luz 200, tudo fixo, limite 2000 → no limite, sem aviso.
+  d.categoriasCustom = [
+    { v: 'alimentacao', limite: 350 },
+    { v: 'moradia', limite: 2000 },
+  ];
+  d.rotulos = E.rotulosCategorias(d.categoriasCustom);
+  let av = A.avaliar(d, C.agoraBrasilia(NOITE), 'noite').filter(
+    (a) => a.tipo === 'limite_categoria'
+  );
+  assert.equal(av.length, 1);
+  assert.equal(av[0].chave, 'lcat:alimentacao:2026-9:perto');
+  assert.match(
+    av[0].texto,
+    /Alimentação<\/b> já usou R\$\s300,00 do limite de R\$\s350,00 em outubro/
+  );
+  assert.match(av[0].texto, /Cabem <b>R\$\s50,00<\/b> até o fim do mês, e faltam 23 dias\./);
+
+  d.transacoes.push(
+    tx({
+      id: 'merc2',
+      categoria: 'despesa_variavel',
+      descricao: 'Feira',
+      valor: 80,
+      categoriaDespesa: 'alimentacao',
+    })
+  );
+  av = A.avaliar(d, C.agoraBrasilia(NOITE), 'noite').filter((a) => a.tipo === 'limite_categoria');
+  assert.equal(av.length, 1);
+  assert.equal(av[0].chave, 'lcat:alimentacao:2026-9:passou');
+  assert.deepEqual(av[0].implica, ['lcat:alimentacao:2026-9:perto']);
+  assert.match(
+    av[0].texto,
+    /passou do limite de outubro: R\$\s380,00 de R\$\s350,00 \(<b>R\$\s30,00 acima<\/b>\)/
+  );
+
+  // Sem limite definido: nada.
+  d.categoriasCustom = [];
+  assert.equal(
+    A.avaliar(d, C.agoraBrasilia(NOITE), 'noite').filter((a) => a.tipo === 'limite_categoria')
+      .length,
+    0
+  );
+});
+
+test('limite por categoria: o estado bate com estadoLimiteCategoria do app', () => {
+  const { criarMundo } = require('./_simulador.js');
+  const { estadoDe } = require('./_harness-integracao.js');
+  const { s } = criarMundo();
+  const hoje = new Date();
+  const mes = hoje.getMonth();
+  const ano = hoje.getFullYear();
+  const lanc = (id, categoria, categoriaDespesa, valor, extra) =>
+    s.transacoes.push(
+      Object.assign(
+        { id, categoria, categoriaDespesa, valor, descricao: id, mes, ano, pago: true },
+        extra || {}
+      )
+    );
+  lanc('a1', 'despesa_variavel', 'alimentacao', 700);
+  lanc('a2', 'cartao_credito', 'alimentacao', 150);
+  lanc('m1', 'despesa_fixa', 'moradia', 1900);
+  lanc('m2', 'despesa_variavel', 'moradia', 60);
+  lanc('t1', 'cartao_credito', 'transporte', 90, { descricao: 'Pneu (2/4)' });
+  lanc('t2', 'despesa_variavel', 'transporte', 40);
+  lanc('l1', 'cartao_credito', 'lazer', 55.9, { cartaoFixoMensal: true });
+  lanc('l2', 'despesa_variavel', 'lazer', 20, { groupId: 'g_l' });
+  const limites = { alimentacao: 800, moradia: 2000, transporte: 200, lazer: 100, saude: 300 };
+  const casos = [];
+  for (const [slug, limite] of Object.entries(limites)) {
+    for (const lim of [limite, limite * 0.5, limite * 1.15, limite * 1.5]) {
+      s.localStorage.setItem(
+        'futurorico_categoriasDespesa',
+        JSON.stringify([{ v: slug, limite: lim }])
+      );
+      const valor = Number(s.calcularDespesasPorCategoria(mes, ano)[slug]) || 0;
+      const app = s.estadoLimiteCategoria(
+        slug,
+        mes,
+        ano,
+        valor,
+        s.obterLimiteCategoria(slug),
+        hoje
+      );
+      const d = JSON.parse(JSON.stringify(estadoDe(s)));
+      const srv = A.estadoLimiteCategoria(d, slug, mes, ano, valor, lim);
+      // 'ritmo' é selo do app ("acima do ritmo"), não alerta: no servidor é 'ok'.
+      casos.push(app);
+      assert.equal(srv, app === 'ritmo' ? 'ok' : app, `${slug} limite ${lim}`);
+    }
+  }
+  assert.ok(casos.includes('passou') && casos.includes('perto'), casos.join(','));
+});
+
+test('rodada: lê o que foi dispensado no app e os tipos novos aparecem no painel 🔔', async () => {
+  const dados = M.store.docs.get(`users/${UID}/data/main`);
+  dados.keys.appliquei_insights_dispensados = JSON.stringify({ 'duplicada:x:2026-10': 1 });
+  const d = await E.lerDadosUsuario(UID);
+  assert.deepEqual(d.insightsDispensados, { 'duplicada:x:2026-10': 1 });
+  dados.keys.appliquei_insights_dispensados = '[1,2]';
+  assert.deepEqual((await E.lerDadosUsuario(UID)).insightsDispensados, {});
+
+  const botoes = E.tecladoPainel({})
+    .flat()
+    .map((b) => b.callback_data);
+  for (const t of ['cobranca_dupla', 'limite_categoria', 'reajuste']) {
+    assert.ok(botoes.includes(`a:t:${t}`), t);
+  }
+});

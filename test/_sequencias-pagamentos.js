@@ -482,6 +482,48 @@ const ACOES = [
     if (mudancas.maxResgates != null) m.limiteReduzido.add(codigo);
     return 'admin altera o cupom ' + codigo + ' ' + JSON.stringify(mudancas);
   },
+  // ---- desistência nos 7 dias (CDC art. 49) ----
+  async function desistirNos7Dias(m, r) {
+    const uid = escolher(
+      r,
+      contas().filter((u) => S.billing(u).customerId)
+    );
+    if (!uid) return null;
+    // Às vezes dois toques no botão, ao mesmo tempo.
+    if (r() < 0.25) {
+      const [a, b] = await Promise.all([S.desistir(uid), S.desistir(uid)]);
+      m.resposta = a.status >= 500 ? a : b;
+      return uid + ' toca duas vezes em "Desistir e receber de volta"';
+    }
+    m.resposta = await S.desistir(uid);
+    return uid + ' desiste nos 7 dias (' + m.resposta.status + ')';
+  },
+  async function asaasRecusaEstorno(m, r) {
+    asaasState.failRefund = r() < 0.4;
+    return 'Asaas ' + (asaasState.failRefund ? 'passa a recusar' : 'volta a aceitar') + ' estorno';
+  },
+  async function asaasConcluiEstorno(m, r) {
+    const uid = escolher(
+      r,
+      contas().filter((u) =>
+        S.cobrancas(u).some(
+          (p) => p.status === 'REFUND_IN_PROGRESS' || p.status === 'REFUND_REQUESTED'
+        )
+      )
+    );
+    if (!uid) return null;
+    const p = S.cobrancas(uid).find(
+      (x) => x.status === 'REFUND_IN_PROGRESS' || x.status === 'REFUND_REQUESTED'
+    );
+    // Boleto: às vezes o banco recusa a conta informada e a cobrança volta a paga.
+    if (p.status === 'REFUND_REQUESTED' && r() < 0.4) {
+      p.__negados = (p.__negados || 0) + 1;
+      m.resposta = await webhookPagamento(m, 'PAYMENT_REFUND_DENIED', p, 'RECEIVED');
+      return 'banco recusa a devolução do boleto ' + p.id + ' de ' + uid;
+    }
+    m.resposta = await webhookPagamento(m, 'PAYMENT_REFUNDED', p, 'REFUNDED');
+    return 'Asaas conclui o estorno ' + p.id + ' de ' + uid;
+  },
   async function asaasRecusaMudarAssinatura(m, r) {
     asaasState.failUpdateSubscription = r() < 0.5;
     return (
@@ -783,8 +825,10 @@ async function rodarSequenciaPagamentos(semente, passos) {
         m.resposta &&
         m.resposta.status === 502 &&
         m.resposta.body &&
-        m.resposta.body.error === 'cupom_falha_gateway' &&
-        asaasState.failUpdateSubscription;
+        ((m.resposta.body.error === 'cupom_falha_gateway' && asaasState.failUpdateSubscription) ||
+          // Desistência com o Asaas recusando: o pedido fica registrado e o
+          // usuário tenta de novo (os invariantes conferem o estado).
+          (m.resposta.body.error === 'estorno_falhou' && asaasState.failRefund));
       if (m.resposta && m.resposta.status >= 500 && !recusaEsperada) {
         falhas.push(
           'HTTP ' + m.resposta.status + ' em "' + desc + '": ' + JSON.stringify(m.resposta.body)

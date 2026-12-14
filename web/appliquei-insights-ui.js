@@ -918,6 +918,12 @@ function insightsUiFonteDeSaldo() {
  * agosto mostraria a análise de setembro sem avisar.
  */
 function insightsUiRenderizar() {
+  // O cartão de assinaturas (seção 8) acompanha o mesmo mês em visão.
+  try {
+    insightsUiRenderizarAssinaturas();
+  } catch (e) {
+    console.error('[insights] assinaturas', e);
+  }
   var host = document.getElementById('painelInsights');
   if (!host) return;
   var M = window.AppliqueiInsights;
@@ -1216,4 +1222,214 @@ if (typeof window !== 'undefined' && window.AppliqueiInsightsUI) {
   window.AppliqueiInsightsUI.sugerirAoDigitar = insightsSugestaoAoDigitar;
   window.AppliqueiInsightsUI.usarSugestao = insightsSugestaoUsar;
   window.AppliqueiInsightsUI.limparSugestao = insightsSugestaoLimpar;
+}
+
+// ════════════════════════════════════════════════════════════
+// 8. ASSINATURAS E CONTAS FIXAS
+// ════════════════════════════════════════════════════════════
+//
+// O que se repete todo mês, somado por mês e por ano (insightsAssinaturas).
+// O mesmo HTML no web (#ctrlAssinaturas, abaixo de "Seu plano do mês") e no
+// celular (Resumo, depois do plano — appliquei-mobile.js). Como o resto deste
+// arquivo, só mostra: tocar numa linha leva ao extrato, nunca grava.
+
+var INSIGHTS_MESES_CURTOS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+];
+
+/** '2026-04' → 'abr/26'. */
+function insightsUiMesCurto(chave) {
+  var p = String(chave || '').split('-');
+  var m = Number(p[1]) - 1;
+  if (!(m >= 0 && m < 12)) return '';
+  return INSIGHTS_MESES_CURTOS[m] + '/' + String(p[0]).slice(-2);
+}
+
+/** Análise do mês em visão (ou de `ref`), ou null sem motor/dados. */
+function insightsUiAssinaturasCalc(ref) {
+  var M = window.AppliqueiInsights;
+  if (!M || typeof M.assinaturas !== 'function' || typeof transacoes === 'undefined') return null;
+  var r =
+    ref ||
+    (typeof visaoMes !== 'undefined' && typeof visaoAno !== 'undefined'
+      ? { ano: visaoAno, mes: visaoMes }
+      : { ano: new Date().getFullYear(), mes: new Date().getMonth() });
+  try {
+    return M.assinaturas(transacoes, r);
+  } catch (e) {
+    // Acessório: um erro aqui não pode derrubar o Controle.
+    console.error('[insights] assinaturas', e);
+    return null;
+  }
+}
+
+function insightsUiAssinaturaLinha(it) {
+  var v = insightsUiMoeda;
+  var sub = [];
+  if (it.categoriaDespesa) sub.push(insightsUiRotuloCategoria(it.categoriaDespesa));
+  if (it.noCartao) sub.push('no cartão');
+  if (it.desde) sub.push('desde ' + insightsUiMesCurto(it.desde));
+
+  var tags = [];
+  if (it.duplicada) {
+    tags.push(['erro', 'cobrada ' + it.duplicada.ocorrencias + '× neste mês']);
+  }
+  if (it.reajuste) {
+    var subiu = it.reajuste.delta > 0;
+    tags.push([
+      subiu ? 'atencao' : 'ok',
+      (subiu ? 'subiu ' : 'baixou ') +
+        String(Math.abs(it.reajuste.pct)).replace('.', ',') +
+        '% · antes ' +
+        v(it.reajuste.anterior),
+    ]);
+  }
+  if (it.origem === 'percebida') tags.push(['atencao', 'não está marcada como fixa']);
+  if (it.varia) tags.push(['neutro', 'valor varia · média de 6 meses']);
+
+  return (
+    '<li><button type="button" class="assin-item" data-rotulo="' +
+    insightsUiEscapar(it.rotulo) +
+    '" onclick="insightsUiAssinaturaVer(this)" title="Ver no extrato">' +
+    '<span class="assin-nome"><b>' +
+    insightsUiEscapar(it.rotulo) +
+    '</b><small>' +
+    insightsUiEscapar(sub.join(' · ')) +
+    '</small>' +
+    (tags.length
+      ? '<span class="assin-tags">' +
+        tags
+          .map(function (t) {
+            return (
+              '<i class="assin-tag assin-tag--' + t[0] + '">' + insightsUiEscapar(t[1]) + '</i>'
+            );
+          })
+          .join('') +
+        '</span>'
+      : '') +
+    '</span>' +
+    '<span class="assin-valor"><b class="valor-mascarado">' +
+    insightsUiEscapar(v(it.valorMensal)) +
+    '</b><small class="valor-mascarado">' +
+    insightsUiEscapar(v(it.anual)) +
+    '/ano</small></span>' +
+    '</button></li>'
+  );
+}
+
+/**
+ * O cartão inteiro. `opcoes.ref` troca o mês (o celular passa o dele);
+ * `opcoes.r` aceita uma análise pronta (testes).
+ */
+function insightsUiAssinaturasHtml(opcoes) {
+  var o = opcoes || {};
+  var r = o.r || insightsUiAssinaturasCalc(o.ref);
+  if (!r) return '';
+  var v = insightsUiMoeda;
+  var topo =
+    '<div class="assin-topo"><h3>Assinaturas e contas fixas</h3>' +
+    '<span>o que se repete todo mês</span></div>';
+
+  if (!r.itens.length) {
+    var faltam = Math.max(0, r.minMesesRecorrencia - r.mesesDisponiveis);
+    return (
+      '<section class="assin assin-vazio" aria-label="Assinaturas e contas fixas">' +
+      topo +
+      '<p>' +
+      (faltam > 0
+        ? 'Com ' +
+          (faltam === 1 ? 'mais um mês' : 'mais ' + faltam + ' meses') +
+          ' de lançamentos, o app acha sozinho as cobranças que se repetem, ' +
+          'como streaming e academia, e soma quanto elas custam no ano.'
+        : 'Nada se repete todo mês por aqui. O que você marcar como fixo, ' +
+          'ou que cair todo mês no mesmo valor, aparece nesta lista.') +
+      '</p></section>'
+    );
+  }
+
+  function total(rot, b, classe) {
+    return (
+      '<div class="assin-total' +
+      (classe ? ' ' + classe : '') +
+      '"><span>' +
+      rot +
+      (b.qtd ? ' · ' + b.qtd : '') +
+      '</span><b class="valor-mascarado">' +
+      insightsUiEscapar(v(b.mensal)) +
+      '<small>/mês</small></b><em class="valor-mascarado">' +
+      insightsUiEscapar(v(b.anual)) +
+      ' por ano</em></div>'
+    );
+  }
+
+  var aviso = '';
+  if (r.percebidas) {
+    aviso =
+      '<p class="assin-aviso"><i class="ph-fill ph-magnifying-glass" aria-hidden="true"></i><span>' +
+      (r.percebidas === 1
+        ? '1 cobrança se repete todo mês no mesmo valor e não está marcada como fixa.'
+        : r.percebidas +
+          ' cobranças se repetem todo mês no mesmo valor e não estão marcadas como fixas.') +
+      ' Vale conferir se você ainda usa.</span></p>';
+  }
+
+  var assin = r.assinaturas.itens.length
+    ? '<ul class="assin-lista">' +
+      r.assinaturas.itens.map(insightsUiAssinaturaLinha).join('') +
+      '</ul>'
+    : '<p class="assin-nada">Nenhuma assinatura neste mês.</p>';
+
+  var contas = r.contas.itens.length
+    ? '<details class="assin-contas"' +
+      (r.assinaturas.itens.length ? '' : ' open') +
+      '><summary>' +
+      (r.contas.qtd === 1 ? 'Ver a conta fixa' : 'Ver as ' + r.contas.qtd + ' contas fixas') +
+      '</summary><ul class="assin-lista">' +
+      r.contas.itens.map(insightsUiAssinaturaLinha).join('') +
+      '</ul></details>'
+    : '';
+
+  return (
+    '<section class="assin" aria-label="Assinaturas e contas fixas">' +
+    topo +
+    '<div class="assin-totais">' +
+    total('Assinaturas', r.assinaturas, 'assin-total--destaque') +
+    total('Contas fixas', r.contas) +
+    '</div>' +
+    aviso +
+    assin +
+    contas +
+    '<p class="assin-pe">Entra o que você marcou como fixo e o que cai todo mês no mesmo ' +
+    'valor. Parcelas de compra ficam de fora.</p>' +
+    '</section>'
+  );
+}
+
+/** Web: o cartão abaixo de "Seu plano do mês". */
+function insightsUiRenderizarAssinaturas() {
+  var host = document.getElementById('ctrlAssinaturas');
+  if (!host) return;
+  host.innerHTML = insightsUiAssinaturasHtml();
+}
+
+/** Tocar numa linha: destaca os lançamentos dela no extrato do mês. */
+function insightsUiAssinaturaVer(el) {
+  var rotulo = el && el.getAttribute ? el.getAttribute('data-rotulo') : '';
+  if (rotulo) insightsUiRealcar(rotulo);
+}
+
+if (typeof window !== 'undefined' && window.AppliqueiInsightsUI) {
+  window.AppliqueiInsightsUI.assinaturasHtml = insightsUiAssinaturasHtml;
+  window.AppliqueiInsightsUI.renderizarAssinaturas = insightsUiRenderizarAssinaturas;
 }
