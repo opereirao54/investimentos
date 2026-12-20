@@ -1,6 +1,6 @@
 """Trilha dos vídeos de ALCANCE (modelo-alcance.html), 15–25 s.
 
-    python3 marketing/ferramentas/shorts/trilha-alcance.py <narracao.json> <saida.wav> [--sem-moedas]
+    python3 marketing/ferramentas/shorts/trilha-alcance.py <narracao.json> <saida.wav> [--sem-moedas] [--sem-pops]
 
 Lê os tempos do próprio narracao.json, então serve para qualquer vídeo feito
 no modelo sem editar nada. O modelo tem 6 frases, nesta ordem: gancho, item 1,
@@ -162,10 +162,13 @@ add(musica, CTA, kick(42, 6), 0.45)
 if '--sem-moedas' not in sys.argv:
     for k, f in enumerate((2093, 2349, 1976, 2637, 2217, 2489)):
         add(efeitos, CTA + 0.55 + k * 0.07, ding(f) * np.exp(-t_of(int(0.6 * SR)) * 8), 0.05)
-add(efeitos, CTA + 1.0, pop(900), 0.24)
-add(efeitos, CTA + 1.6, pop(1050), 0.24)
-for s, m in enumerate((72, 76, 79)):
-    add(musica, CTA + 0.5 + s * 0.12, nota(hz(m), 1.0, 'sine', 0.003, 0.5), 0.05)
+# os dois "pops" (Salva / Manda) e o acorde de três notas; --sem-pops desliga,
+# para vídeos em que a 5ª frase é um aviso (ex.: golpe) e não um pedido de ação
+if '--sem-pops' not in sys.argv:
+    add(efeitos, CTA + 1.0, pop(900), 0.24)
+    add(efeitos, CTA + 1.6, pop(1050), 0.24)
+    for s, m in enumerate((72, 76, 79)):
+        add(musica, CTA + 0.5 + s * 0.12, nota(hz(m), 1.0, 'sine', 0.003, 0.5), 0.05)
 
 # fecho
 n3 = int((DUR - FECHO) * SR)

@@ -476,6 +476,9 @@ function ensureGate() {
     '  </div>',
     '  <div class="bg-footer">',
     '    <button id="billingRefreshBtn" type="button" class="bg-link">Já paguei — verificar status</button>',
+    // Quem desistiu nos 7 dias fica bloqueado, mas precisa acompanhar a
+    // devolução (e, no boleto, abrir o link para informar a conta).
+    '    <button id="billingRefundBtn" type="button" class="bg-link" style="display:none;">Ver a minha devolução</button>',
     '    <button id="billingLogoutBtn" type="button" class="bg-link bg-link-muted">Sair desta conta</button>',
     '  </div>',
     '</div>',
@@ -525,6 +528,9 @@ function ensureGate() {
   });
   $('billingRefreshBtn').addEventListener('click', function () {
     refresh(true);
+  });
+  $('billingRefundBtn').addEventListener('click', function () {
+    openMyAccount();
   });
   $('billingLogoutBtn').addEventListener('click', function () {
     try {
@@ -707,8 +713,13 @@ function titleForAccess(a) {
   if (a.reason === 'card_reproved') return 'Cartão recusado';
   if (a.reason === 'chargeback') return 'Chargeback em curso';
   if (a.reason === 'cancelled') return 'Assinatura cancelada';
+  if (a.reason === 'refunded') return 'Pagamento devolvido';
   if (a.reason === 'trial_expired') return 'Avaliação gratuita terminou';
   return 'Assinatura necessária';
+}
+// Desistência nos 7 dias pedida pelo app (api/_lib/arrependimento.js).
+function pedidoDeDevolucao(me) {
+  return (me && me.arrependimento && me.arrependimento.pedido) || null;
 }
 function subForAccess(a) {
   if (a.status === 'pending_payment') {
@@ -724,6 +735,10 @@ function subForAccess(a) {
     return 'Há um chargeback em curso para esta assinatura. Fale com o suporte para regularizar.';
   if (a.reason === 'cancelled')
     return 'A sua assinatura foi cancelada. Para voltar a usar a plataforma, crie uma nova assinatura.';
+  if (a.reason === 'refunded')
+    return pedidoDeDevolucao(lastBilling)
+      ? 'Você desistiu da assinatura e o dinheiro está voltando pelo mesmo meio do pagamento. Seus dados continuam guardados: para usar de novo, é só assinar.'
+      : 'O pagamento foi devolvido e o acesso pago terminou. Seus dados continuam guardados: para usar de novo, é só assinar.';
   if (a.reason === 'trial_expired')
     return 'Os seus 7 dias gratuitos terminaram. Assine para continuar usando.';
   return 'O acesso à plataforma requer uma assinatura ativa.';
@@ -1164,6 +1179,8 @@ function applyAccess(access, billing) {
       'Assinatura cancelada',
       'A sua assinatura foi cancelada. Para voltar a usar a plataforma, crie uma nova assinatura.'
     );
+  } else if (access.reason === 'refunded') {
+    showGate(titleForAccess(access), subForAccess(access));
   } else if (access.reason === 'trial_expired') {
     showGate(
       'Avaliação gratuita terminou',
@@ -1171,6 +1188,11 @@ function applyAccess(access, billing) {
     );
   } else {
     showGate('Assinatura necessária', 'O acesso à plataforma requer uma assinatura ativa.');
+  }
+  var refundBtn = $('billingRefundBtn');
+  if (refundBtn) {
+    refundBtn.style.display =
+      access.reason === 'refunded' && pedidoDeDevolucao(lastBilling) ? '' : 'none';
   }
   updateGatePrices();
   startPolling();
@@ -1656,6 +1678,21 @@ function ensureMyAccountStyles() {
     '#myAccountModal .ma-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 26px;border-top:1px solid var(--ma-linha);background:var(--ma-superficie);}',
     '#myAccountModal .ma-foot-link{font-size:12px;color:var(--ma-mudo);display:inline-flex;align-items:center;gap:6px;}',
     '#myAccountModal .ma-foot-link i{color:#059669;}',
+    // ---- Desistência nos 7 dias: o pedido e o andamento por cobrança ----
+    '#myAccountModal .ma-arrep-box{background:var(--ma-superficie);border:1px solid var(--ma-borda);border-radius:14px;padding:14px 16px;}',
+    '#myAccountModal .ma-arrep-box.bad{border-color:#fecaca;}',
+    'body.dark #myAccountModal .ma-arrep-box.bad{border-color:#7f1d1d;}',
+    '#myAccountModal .ma-arrep-topo{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;}',
+    '#myAccountModal .ma-arrep-valor{font-family:Syne,sans-serif;font-size:19px;font-weight:700;color:var(--ma-tx);letter-spacing:-.02em;line-height:1.25;}',
+    '#myAccountModal .ma-arrep-quando{font-size:12px;color:var(--ma-mudo);white-space:nowrap;}',
+    '#myAccountModal .ma-arrep-msg{font-size:13px;color:var(--ma-corpo);margin:6px 0 0;line-height:1.5;}',
+    '#myAccountModal .ma-arrep-itens{list-style:none;margin:12px 0 0;padding:0;}',
+    '#myAccountModal .ma-arrep-item{padding:10px 0 2px;border-top:1px solid var(--ma-linha);}',
+    '#myAccountModal .ma-arrep-item-linha{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:var(--ma-tx);}',
+    '#myAccountModal .ma-arrep-item small{display:block;font-size:12px;color:var(--ma-mudo);margin-top:3px;line-height:1.45;font-weight:500;}',
+    '#myAccountModal .ma-arrep-acoes{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;}',
+    '#myAccountModal .ma-arrep-box .ma-alert{margin-top:10px;}',
+    '#myAccountModal a.ma-btn{text-decoration:none;}',
     // ---- Celular: folha que sobe de baixo, no padrão das outras telas ----
     // Mesmo gesto dos modais do app (Appliquei_v13.0.html, "modais viram
     // folhas"): presa ao pé, com puxador, cantos só em cima, respeitando a
@@ -1696,6 +1733,7 @@ function ensureMyAccountStyles() {
     '  #myAccountModal .ma-collapsible > summary{min-height:52px;box-sizing:border-box;}',
     '  #myAccountModal .ma-hist-item{padding:12px 14px;flex-wrap:wrap;}',
     '  #myAccountModal .ma-btn-danger{min-height:44px;}',
+    '  #myAccountModal .ma-arrep-acoes .ma-btn{width:100%;min-height:44px;}',
     // Formulários (trocar cartão, editar dados) também viram folha; 16px nos
     // campos impede o zoom automático do iOS ao tocar.
     '  #subModalCard{max-width:100% !important;border-radius:22px 22px 0 0 !important;max-height:92vh;max-height:92dvh;overflow-y:auto;padding:26px 18px calc(20px + env(safe-area-inset-bottom)) !important;box-sizing:border-box;animation:maFolhaSobe .26s cubic-bezier(.22,1,.36,1);position:relative;}',
@@ -2157,7 +2195,10 @@ function renderHeroBlock(me) {
     );
   }
 
-  if (isInactive) {
+  // Estorno com a assinatura parada (desistência nos 7 dias, ou devolução
+  // feita no Asaas) não é "cancelada com acesso até o fim do ciclo": o
+  // dinheiro voltou e o acesso pago acabou. Vai para o hero do bloqueio.
+  if (isInactive && access.reason !== 'refunded') {
     // Sub cancelada mas ainda dentro do ciclo pago (30 dias após
     // lastPaidAt). Mostra a data exata até quando o acesso vale.
     // A data vem do servidor (me.accessExpiresAt): é a MESMA janela que o
@@ -2202,8 +2243,15 @@ function renderHeroBlock(me) {
     bTitle = 'Chargeback em curso';
     bSub = 'Fale com o suporte para regularizar antes de criar uma nova cobrança.';
   } else if (access.reason === 'refunded') {
-    bTitle = 'Pagamento estornado';
-    bSub = 'O último pagamento foi estornado. Crie uma nova assinatura para continuar.';
+    if (pedidoDeDevolucao(me)) {
+      bTitle = 'Você desistiu da assinatura';
+      bSub =
+        'O dinheiro está voltando pelo mesmo meio do pagamento (o andamento está logo abaixo). Seus dados continuam guardados: para usar de novo, é só assinar.';
+    } else {
+      bTitle = 'Pagamento devolvido';
+      bSub =
+        'O pagamento foi devolvido e o acesso pago terminou. Seus dados continuam guardados: para usar de novo, é só assinar.';
+    }
   } else if (access.reason === 'trial_expired') {
     bTitle = 'Avaliação gratuita terminou';
     bSub = 'Os 7 dias gratuitos terminaram. Assine para continuar usando a Appliquei.';
@@ -2221,7 +2269,9 @@ function renderHeroBlock(me) {
     '</p>' +
     (access.reason === 'overdue' || access.reason === 'card_reproved'
       ? '<button type="button" class="ma-hero-cta" data-act="change-card"><i class="ph-fill ph-credit-card"></i> Atualizar pagamento</button>'
-      : '<button type="button" class="ma-hero-cta" data-act="reactivate"><i class="ph-fill ph-arrow-clockwise"></i> Regularizar agora</button>') +
+      : access.reason === 'refunded'
+        ? '<button type="button" class="ma-hero-cta" data-act="reactivate"><i class="ph-fill ph-arrow-clockwise"></i> Assinar de novo</button>'
+        : '<button type="button" class="ma-hero-cta" data-act="reactivate"><i class="ph-fill ph-arrow-clockwise"></i> Regularizar agora</button>') +
     '</div>'
   );
 }
@@ -2312,6 +2362,22 @@ function renderPlanInfoBlock(me) {
       expiresFmt +
       '</div><div class="ma-card-foot">' +
       daysFoot +
+      '</div></div>';
+  } else if (me.subscriptionId && me.subscriptionStatus === 'INACTIVE') {
+    // Assinatura cancelada: nada se renova e nada mais é cobrado. Mostrar
+    // "Renovação automática" e "Próxima cobrança" aqui contradizia o
+    // cancelamento (e, depois de uma desistência, a devolução).
+    rows +=
+      '<div class="ma-card"><div class="ma-card-label">Plano</div><div class="ma-card-value">Mensal</div><div class="ma-card-foot">Cancelada</div></div>';
+    rows +=
+      '<div class="ma-card"><div class="ma-card-label">Valor base</div><div class="ma-card-value">' +
+      fmtBRL(baseCents) +
+      '<span class="ma-card-sufixo"> /mês</span></div><div class="ma-card-foot">Se assinar de novo</div></div>';
+    rows +=
+      '<div class="ma-card"><div class="ma-card-label">Próxima cobrança</div><div class="ma-card-value">Nenhuma</div><div class="ma-card-foot">' +
+      (isPaidWindow(me.access) && me.accessExpiresAt
+        ? 'Acesso até ' + fmtDate(me.accessExpiresAt)
+        : 'Assinatura cancelada') +
       '</div></div>';
   } else {
     rows +=
@@ -3027,6 +3093,287 @@ function renderActionsBlock(me) {
   );
 }
 
+// ═══ DESISTÊNCIA NOS 7 DIAS (CDC art. 49) ═══
+//
+// Os Termos prometem: desistir em até 7 dias do primeiro pagamento e receber
+// de volta o valor integral, pelo mesmo meio. O servidor diz se ainda dá, até
+// quando e quanto volta (me.arrependimento); a tela só mostra e pede. Nenhuma
+// data ou valor é recalculado aqui.
+function arrepDia(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+    });
+  } catch (_) {
+    return fmtDate(iso);
+  }
+}
+function arrepMeioNome(meio) {
+  if (meio === 'CREDIT_CARD') return 'Cartão';
+  if (meio === 'PIX') return 'Pix';
+  if (meio === 'BOLETO') return 'Boleto';
+  return 'Pix ou boleto';
+}
+// Como o dinheiro volta em cada meio — dito ANTES de a pessoa confirmar.
+function arrepComoVolta(meio) {
+  if (meio === 'CREDIT_CARD')
+    return 'No cartão, o estorno pode levar até 10 dias úteis para aparecer na fatura.';
+  if (meio === 'PIX') return 'No Pix, o dinheiro volta para a conta que fez o pagamento.';
+  if (meio === 'BOLETO')
+    return 'No boleto, você recebe um link para dizer em qual conta quer receber.';
+  return 'O dinheiro volta pelo mesmo meio do pagamento (no boleto, você informa a conta num link).';
+}
+function arrepItemTexto(it) {
+  var meio = it.meio;
+  if (it.estado === 'devolvido')
+    return meio === 'CREDIT_CARD'
+      ? 'Estornado no cartão. Pode levar até 10 dias úteis para aparecer na fatura.'
+      : meio === 'PIX'
+        ? 'Devolvido para a conta que fez o Pix.'
+        : 'Devolvido.';
+  if (it.estado === 'em_andamento')
+    return meio === 'CREDIT_CARD'
+      ? 'Estorno pedido ao cartão. Pode levar até 10 dias úteis para aparecer na fatura.'
+      : 'O banco está processando a devolução.';
+  if (it.estado === 'aguardando_conta')
+    return 'Falta você dizer em qual conta quer receber. Abra o link e preencha os dados bancários.';
+  if (it.estado === 'negado')
+    return 'O banco recusou a devolução (os dados da conta não conferiram). Peça de novo abaixo.';
+  if (it.estado === 'sem_cobranca') return 'Esta cobrança já não estava paga.';
+  return 'A Asaas não aceitou o estorno desta cobrança agora.';
+}
+function arrepItemSelo(estado) {
+  if (estado === 'devolvido') return '<span class="ma-badge ok">Devolvido</span>';
+  if (estado === 'em_andamento') return '<span class="ma-badge ok">A caminho</span>';
+  if (estado === 'aguardando_conta') return '<span class="ma-badge warn">Falta a conta</span>';
+  if (estado === 'sem_cobranca') return '<span class="ma-badge muted">Sem cobrança</span>';
+  if (estado === 'negado') return '<span class="ma-badge bad">Recusado</span>';
+  return '<span class="ma-badge bad">Não foi</span>';
+}
+function arrepLinkSeguro(url) {
+  return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
+}
+
+// O pedido feito: logo abaixo do hero, porque é o estado da conta agora.
+function renderArrependimentoPedido(me) {
+  var a = me.arrependimento;
+  var ped = pedidoDeDevolucao(me);
+  if (!a || !ped) return '';
+  var falhou = ped.estado === 'falhou';
+  var podeTentar = a.podePedir && (ped.estado === 'falhou' || ped.estado === 'parcial');
+  var topo;
+  if (falhou) {
+    topo =
+      '<div class="ma-arrep-topo"><span class="ma-arrep-valor">A devolução não foi feita</span></div>' +
+      '<p class="ma-arrep-msg">A Asaas não aceitou o estorno agora. O seu pedido ficou registrado dentro do prazo, então você pode tentar de novo mesmo depois dos 7 dias.' +
+      (me.accessExpiresAt && me.access && me.access.status === 'active'
+        ? ' Enquanto isso, o acesso continua até ' + fmtDate(me.accessExpiresAt) + '.'
+        : '') +
+      '</p>';
+  } else {
+    topo =
+      '<div class="ma-arrep-topo"><span class="ma-arrep-valor">' +
+      fmtBRL(ped.valorCents || 0) +
+      ' voltando para você</span><span class="ma-arrep-quando">pedido em ' +
+      arrepDia(ped.pedidoEm) +
+      '</span></div>';
+  }
+  var itens = (ped.itens || [])
+    .map(function (it) {
+      var link = it.estado === 'aguardando_conta' ? arrepLinkSeguro(it.link) : null;
+      return (
+        '<li class="ma-arrep-item"><div class="ma-arrep-item-linha"><span>' +
+        arrepMeioNome(it.meio) +
+        ' · ' +
+        fmtBRL(it.valorCents || 0) +
+        '</span>' +
+        arrepItemSelo(it.estado) +
+        '</div><small>' +
+        arrepItemTexto(it) +
+        '</small>' +
+        (link
+          ? '<div class="ma-arrep-acoes"><a class="ma-btn ma-btn-primary" href="' +
+            escapeHtml(link) +
+            '" target="_blank" rel="noopener noreferrer"><i class="ph ph-bank"></i> Informar a conta</a></div>'
+          : '') +
+        '</li>'
+      );
+    })
+    .join('');
+  return (
+    '<div class="ma-section">' +
+    '<div class="ma-section-title"><i class="ph ph-arrow-u-up-left"></i> Sua devolução</div>' +
+    '<div class="ma-arrep-box' +
+    (falhou ? ' bad' : '') +
+    '">' +
+    topo +
+    (itens ? '<ul class="ma-arrep-itens">' + itens + '</ul>' : '') +
+    (podeTentar
+      ? '<div id="arrepInlineErr" class="ma-alert bad" style="display:none;"></div>' +
+        '<div class="ma-arrep-acoes"><button type="button" class="ma-btn ma-btn-primary" data-act="arrependimento-retry"><i class="ph ph-arrow-clockwise"></i> Tentar de novo</button></div>'
+      : '') +
+    '</div></div>'
+  );
+}
+
+// A oferta: perto do "Cancelar assinatura", onde quem quer sair procura.
+function renderArrependimentoOferta(me) {
+  var a = me.arrependimento;
+  if (!a || !a.podePedir || pedidoDeDevolucao(me)) return '';
+  return (
+    '<div class="ma-section">' +
+    '<div class="ma-section-title"><i class="ph ph-arrow-u-up-left"></i> Desistência em 7 dias</div>' +
+    '<div class="ma-row">' +
+    '<div class="ma-row-main"><div class="ma-row-icon"><i class="ph ph-hand-coins"></i></div>' +
+    '<div class="ma-row-text">Pode desistir até ' +
+    arrepDia(a.ate) +
+    ' e receber ' +
+    fmtBRL(a.valorCents || 0) +
+    ' de volta' +
+    '<small>É o seu direito de arrependimento (Código de Defesa do Consumidor, art. 49): devolvemos tudo o que você pagou, pelo mesmo meio.</small></div></div>' +
+    '<div class="ma-row-action"><button type="button" class="ma-btn" data-act="arrependimento">Desistir</button></div>' +
+    '</div></div>'
+  );
+}
+
+function arrepErroMsg(e) {
+  var d = (e && e.detail) || {};
+  var a = d.arrependimento || {};
+  switch (d.error) {
+    case 'fora_do_prazo':
+      return (
+        'O prazo de 7 dias terminou em ' +
+        arrepDia(a.ate) +
+        '. Você ainda pode cancelar: o acesso continua até o fim do que já pagou.'
+      );
+    case 'sem_pagamento':
+      return 'Não há pagamento para devolver nesta conta.';
+    case 'ja_pedido':
+      return 'A devolução já foi pedida. O andamento está nesta tela.';
+    case 'em_andamento':
+      return 'O seu pedido já está sendo processado. Atualize em um minuto.';
+    case 'cancelamento_falhou':
+      return 'Não conseguimos falar com a Asaas para parar a assinatura. Nada mudou: tente de novo em alguns minutos.';
+    case 'estorno_falhou':
+      return 'A Asaas não aceitou o estorno agora. O seu pedido ficou registrado dentro do prazo: tente de novo em alguns minutos.';
+    default:
+      return 'Não deu para pedir a devolução agora. Verifique a internet e tente de novo.';
+  }
+}
+
+function confirmArrependimento() {
+  var a = (lastMe && lastMe.arrependimento) || null;
+  if (!a || !a.podePedir) return;
+  var liveSub = !!(lastMe.subscriptionId && lastMe.subscriptionStatus !== 'INACTIVE');
+  var meios = a.meios && a.meios.length ? a.meios : ['UNDEFINED'];
+  var li = function (txt) {
+    return '<li style="margin:0 0 7px;">' + txt + '</li>';
+  };
+  var lista =
+    li(
+      a.avaliacaoAte
+        ? 'O acesso pago termina agora e você volta para a avaliação grátis até ' +
+            arrepDia(a.avaliacaoAte) +
+            '.'
+        : 'O acesso pago termina agora.'
+    ) +
+    (liveSub ? li('A assinatura é cancelada: nenhuma cobrança nova.') : '') +
+    meios
+      .map(function (m) {
+        return li(arrepComoVolta(m));
+      })
+      .join('') +
+    li('Seus dados continuam guardados na sua conta. Se assinar de novo, está tudo lá.');
+  var html =
+    '<div style="text-align:center;margin:2px 0 14px;">' +
+    '<div style="font-size:12.5px;color:#64748b;">Volta para você</div>' +
+    '<div style="font-family:Syne,sans-serif;font-weight:700;font-size:30px;letter-spacing:-.02em;color:#0b1410;line-height:1.15;">' +
+    fmtBRL(a.valorCents || 0) +
+    '</div>' +
+    '<div style="font-size:12px;color:#64748b;margin-top:2px;">tudo o que você pagou · prazo até ' +
+    arrepDia(a.ate) +
+    '</div>' +
+    '</div>' +
+    '<ul style="margin:0 0 12px;padding-left:18px;font-size:13px;color:#334155;line-height:1.5;">' +
+    lista +
+    '</ul>' +
+    '<p style="margin:0 0 14px;font-size:12px;color:#64748b;line-height:1.5;">Depois de pedir, não dá para desfazer. Para continuar usando, você assina de novo.</p>' +
+    '<div id="arrepErr" style="display:none;font-size:12.5px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 12px;margin-bottom:10px;"></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    '<button id="arrepKeep" type="button" style="flex:1 1 140px;border:1.5px solid #e2e8f0;background:#fff;cursor:pointer;padding:11px 14px;border-radius:11px;font-size:13.5px;font-weight:600;color:#334155;font-family:inherit;">Manter assinatura</button>' +
+    '<button id="arrepConfirm" type="button" style="flex:1 1 180px;border:none;cursor:pointer;padding:11px 14px;border-radius:11px;font-size:13.5px;font-weight:700;background:linear-gradient(180deg,#dc2626 0%,#b91c1c 100%);color:#fff;font-family:inherit;">Desistir e receber de volta</button>' +
+    '</div>';
+  openSubModal('Desistir da assinatura?', html);
+  $('arrepKeep').addEventListener('click', closeSubModal);
+  $('arrepConfirm').addEventListener('click', function () {
+    doArrependimento($('arrepConfirm'), 'arrepErr');
+  });
+}
+
+async function doArrependimento(btn, errId) {
+  var prev = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Pedindo a devolução…';
+  }
+  // O acesso cai assim que o pedido passa e o app limpa o que guardou no
+  // aparelho: manda antes o que ainda não subiu para a nuvem.
+  try {
+    if (window.AppliqueiCloudSync && typeof window.AppliqueiCloudSync.forceFlush === 'function')
+      window.AppliqueiCloudSync.forceFlush();
+  } catch (_) {}
+  try {
+    await authedFetch('/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ op: 'arrependimento' }),
+    });
+    closeSubModal();
+    var me = await fetchMe();
+    renderMyAccount(me);
+    // O resultado (a devolução) fica logo abaixo do topo: volta para lá.
+    var corpo = document.querySelector('#myAccountModal .ma-body');
+    if (corpo) corpo.scrollTop = 0;
+    refresh(false);
+  } catch (e) {
+    console.warn('[billing] arrependimento', e, e && e.detail);
+    var msg = arrepErroMsg(e);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = prev;
+    }
+    // O servidor pode ter gravado o pedido (falhou/parcial): a tela passa a
+    // mostrar o estado novo, com o botão de tentar de novo.
+    var primeiraVez = errId === 'arrepErr';
+    if (e && e.detail && e.detail.arrependimento) {
+      try {
+        closeSubModal();
+        renderMyAccount(await fetchMe());
+        refresh(false);
+        errId = 'arrepInlineErr';
+      } catch (_) {}
+    }
+    var box = $(errId);
+    if (box) {
+      // Na primeira falha o bloco "A devolução não foi feita" já explica; o
+      // aviso extra só aparece quando a nova tentativa também não passa.
+      if (!(primeiraVez && e.detail.error === 'estorno_falhou')) showSubModalErr(errId, msg);
+      try {
+        box.closest('.ma-section').scrollIntoView({ block: 'start' });
+      } catch (_) {}
+    } else {
+      openSubModal(
+        'Devolução não pedida',
+        '<p style="margin:0;font-size:13px;color:#334155;line-height:1.5;">' +
+          escapeHtml(msg) +
+          '</p>'
+      );
+    }
+  }
+}
+
 function renderMyAccount(me) {
   lastMe = me;
   // Considera "billing inicializado" qualquer um destes: assinatura,
@@ -3052,6 +3399,7 @@ function renderMyAccount(me) {
   // ordem de quem já está em dia.
   var html =
     renderHeroBlock(me) +
+    renderArrependimentoPedido(me) +
     renderRenewBanner(me) +
     renderAlertsBlock(me) +
     renderUpcomingBlock(me) +
@@ -3062,6 +3410,7 @@ function renderMyAccount(me) {
     renderApplicashBlock(me) +
     renderCustomerBlock(me) +
     renderHistoryBlock(me) +
+    renderArrependimentoOferta(me) +
     renderActionsBlock(me);
   $('myAccountBody').innerHTML = html;
   bindMyAccountActions();
@@ -3079,6 +3428,8 @@ function bindMyAccountActions() {
         if (act === 'change-card') openChangeCardModal();
         else if (act === 'edit-customer') openEditCustomerModal();
         else if (act === 'cancel-sub') confirmCancelSubscription();
+        else if (act === 'arrependimento') confirmArrependimento();
+        else if (act === 'arrependimento-retry') doArrependimento(btn, 'arrepInlineErr');
         else if (act === 'apply-promo') aplicarPromoMinhaConta(btn);
         else if (act === 'subscribe-now') {
           closeMyAccount();
@@ -3481,6 +3832,7 @@ function confirmCancelSubscription() {
     '</div>' +
     '</div>' +
     '<p style="margin:0 0 14px;font-size:12.5px;color:#64748b;line-height:1.5;">Pode voltar a assinar a qualquer momento, nas mesmas condições.</p>' +
+    arrepLembreteNoCancelar() +
     '<div id="cancelErr" style="display:none;font-size:12.5px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 12px;margin-bottom:10px;"></div>' +
     '<div style="display:flex;gap:8px;">' +
     '<button id="cancelKeep" type="button" style="flex:1;border:1.5px solid #e2e8f0;background:#fff;cursor:pointer;padding:11px 14px;border-radius:11px;font-size:13.5px;font-weight:600;color:#334155;font-family:inherit;">Manter assinatura</button>' +
@@ -3489,6 +3841,24 @@ function confirmCancelSubscription() {
   openSubModal('Cancelar assinatura?', html);
   $('cancelKeep').addEventListener('click', closeSubModal);
   $('cancelConfirm').addEventListener('click', doCancelSubscription);
+  var querDeVolta = $('cancelQuerDeVolta');
+  if (querDeVolta) querDeVolta.addEventListener('click', confirmArrependimento);
+}
+
+// Quem vai cancelar nos 7 dias talvez nem saiba que pode receber de volta.
+function arrepLembreteNoCancelar() {
+  var a = lastMe && lastMe.arrependimento;
+  if (!a || !a.podePedir || pedidoDeDevolucao(lastMe)) return '';
+  return (
+    '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:11px 13px;margin:0 0 14px;font-size:12.5px;color:#334155;line-height:1.5;">' +
+    'Ainda está nos 7 dias: em vez de só cancelar, você pode desistir e receber ' +
+    fmtBRL(a.valorCents || 0) +
+    ' de volta (até ' +
+    arrepDia(a.ate) +
+    ').' +
+    '<button id="cancelQuerDeVolta" type="button" style="display:block;margin-top:8px;border:none;background:none;padding:0;color:#047857;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;text-decoration:underline;">Quero o dinheiro de volta</button>' +
+    '</div>'
+  );
 }
 
 async function doCancelSubscription() {

@@ -145,7 +145,14 @@ function computeAccess(billing, now = Date.now()) {
       return { status: 'blocked', reason: 'chargeback', trialDaysLeft: 0 };
     }
     // Estorno/reembolso: o dinheiro voltou para o usuário. Aqui a janela
-    // paga NÃO protege — não há mais pagamento que a sustente.
+    // paga NÃO protege — não há mais pagamento que a sustente. A avaliação
+    // grátis protege: ela nunca dependeu de pagamento (quem desiste nos 7
+    // dias durante o trial volta a ser avaliação, não perde os dias grátis).
+    const trialEndRefund = toMillis(billing.trialEndsAt);
+    if (trialEndRefund && now < trialEndRefund) {
+      const left = Math.ceil((trialEndRefund - now) / 86400000);
+      return { status: 'trial', reason: 'trial_active', trialDaysLeft: left };
+    }
     return { status: 'blocked', reason: 'refunded', trialDaysLeft: 0 };
   }
 

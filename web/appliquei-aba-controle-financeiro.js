@@ -60,6 +60,11 @@ function mudarMesesDRE(e, meses, offset = 0) {
   // "12 passados" deixava o título "Próximos meses" sobre meses que já foram.
   const tit = document.getElementById('tituloProjecao');
   if (tit) tit.textContent = offset < 0 ? 'Últimos ' + meses + ' meses' : 'Próximos meses';
+  // No celular o título está no alto da página (o h2 some ali).
+  const voltar = document.getElementById('mobVoltarTit');
+  const ctl = document.getElementById('controle');
+  if (tit && voltar && ctl && ctl.dataset.mobAbaAtiva === 'projecao')
+    voltar.textContent = tit.textContent;
   atualizarTelaControle();
 }
 
@@ -6540,9 +6545,17 @@ function atualizarTelaControle() {
       // o nome de banco digitado nos lançamentos antigos.
       const origem = extratoOrigemDe(t);
       if (!origensDoMes.has(origem.chave)) origensDoMes.set(origem.chave, origem.rotulo);
+      // Fixo (conta fixa, parcela, assinatura) ou variável, com a mesma regra
+      // de "Contas fixas" em Para onde foi; e o aporte feito direto na
+      // corretora, que não saiu do caixa e não entra no "guardou" do mês.
+      const fixoAttr =
+        tipoFiltro === 'despesa' || tipoFiltro === 'cartao'
+          ? ` data-ext-fixo="${lancamentoComprometido(t) ? 'fixo' : 'variavel'}"`
+          : '';
+      const externoAttr = cfEhAporteExterno(t) ? ' data-ext-externo="1"' : '';
 
       let itemHtml = `
-            <div class="extrato-item" data-ext-tipo="${tipoFiltro}" data-ext-cat="${catFiltro.replace(/"/g, '&quot;')}" data-ext-origem="${origem.chave.replace(/"/g, '&quot;')}" data-ext-busca="${extratoNormalizarBusca(t.descricao).replace(/"/g, '&quot;')}" data-ext-valor="${(tipoFiltro === 'receita' ? 1 : -1) * (Number(t.valor) || 0)}" data-ext-desc="${(typeof insightsNormalizarDescricao === 'function' ? insightsNormalizarDescricao(t.descricao) : '').replace(/"/g, '&quot;')}">
+            <div class="extrato-item" data-ext-tipo="${tipoFiltro}"${fixoAttr}${externoAttr} data-ext-cat="${catFiltro.replace(/"/g, '&quot;')}" data-ext-origem="${origem.chave.replace(/"/g, '&quot;')}" data-ext-busca="${extratoNormalizarBusca(t.descricao).replace(/"/g, '&quot;')}" data-ext-valor="${(tipoFiltro === 'receita' ? 1 : -1) * (Number(t.valor) || 0)}" data-ext-desc="${(typeof insightsNormalizarDescricao === 'function' ? insightsNormalizarDescricao(t.descricao) : '').replace(/"/g, '&quot;')}">
                 <span class="ext-ico" aria-hidden="true"><i class="ph ${ICONE_TIPO_EXTRATO[tipoFiltro] || 'ph-circle'}"></i></span>
                 <div class="ext-corpo">
                     <span class="desc">${t.descricao}${iconFixo}${iconFixoCartao}${iconObs}</span>
@@ -7103,6 +7116,9 @@ function atualizarTelaControle() {
 // se não existir, volta para "Todas" em vez de mostrar uma lista vazia.
 var extratoCategoriaAtiva = '';
 var extratoTipoAtivo = 'todos';
+// Fixo ou variável (só despesas e cartão): a conta do mês, no celular, filtra
+// "do que saiu, o que vem todo mês" e "o que dá para mexer". '' = os dois.
+var extratoFixoAtivo = '';
 
 // Os VALORES dos chips seguem a aba de cima (e a conta escolhida): em
 // "Saídas" eles somam só saídas. Antes somavam o mês inteiro, e "Todas" virava
@@ -7114,11 +7130,21 @@ var extratoTipoAtivo = 'todos';
 /** Totais por categoria para a aba e a conta ativas (pura, testável).
  *  itens: [{ tipo, cat, origem, valor }] (valor com sinal ou não).
  *  Devolve [[cat, total]] do maior para o menor, só com total > 0. */
+// O tipo escolhido bate com o do lançamento? Além dos tipos da lista, o
+// celular filtra por "saida" (despesa + cartão) e "guarda" (investimento +
+// sonho) — os quadrinhos Entra / Sai / Guarda de Lançamentos.
+function extratoTipoBate(ativo, tipo) {
+  if (!ativo || ativo === 'todos') return true;
+  if (ativo === 'saida') return tipo === 'despesa' || tipo === 'cartao';
+  if (ativo === 'guarda') return tipo === 'investimento' || tipo === 'sonho';
+  return tipo === ativo;
+}
+
 function extratoTotaisCategoria(itens, tipo, origem) {
   const tot = new Map();
   (itens || []).forEach((it) => {
     if (!it || !it.cat) return;
-    if (tipo && tipo !== 'todos' && it.tipo !== tipo) return;
+    if (!extratoTipoBate(tipo, it.tipo)) return;
     if (origem && it.origem !== origem) return;
     tot.set(it.cat, (tot.get(it.cat) || 0) + Math.abs(Number(it.valor) || 0));
   });
@@ -7545,9 +7571,8 @@ function aplicarFiltrosExtrato() {
   lista.querySelectorAll('.extrato-item').forEach((el) => {
     if (el.classList.contains('ext-fatura-linha')) return;
     const bate =
-      (!extratoTipoAtivo ||
-        extratoTipoAtivo === 'todos' ||
-        el.dataset.extTipo === extratoTipoAtivo) &&
+      extratoTipoBate(extratoTipoAtivo, el.dataset.extTipo) &&
+      (!extratoFixoAtivo || el.dataset.extFixo === extratoFixoAtivo) &&
       (!extratoCategoriaAtiva || el.dataset.extCat === extratoCategoriaAtiva) &&
       (!extratoOrigemAtiva || el.dataset.extOrigem === extratoOrigemAtiva) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca));
@@ -7602,6 +7627,7 @@ function aplicarFiltrosExtrato() {
   if (rodape) {
     const filtrando =
       (extratoTipoAtivo && extratoTipoAtivo !== 'todos') ||
+      !!extratoFixoAtivo ||
       !!extratoCategoriaAtiva ||
       !!extratoOrigemAtiva ||
       !!extratoBusca;
@@ -7622,6 +7648,8 @@ function aplicarFiltrosExtrato() {
   }
 
   renderizarFiltrosAtivosExtrato();
+  // Os blocos Entra/Sai/Guarda do celular acompanham o tipo.
+  if (typeof pgLancTilesSync === 'function') pgLancTilesSync();
 
   // Vazio por FILTRO e vazio por MÊS SEM LANÇAMENTO são situações diferentes:
   // na primeira, o caminho de volta é limpar o filtro, e a mensagem tem de
@@ -7700,6 +7728,32 @@ var EXTRATO_ORDENS = [
   ['valor', 'Maior valor'],
 ];
 var extratoRascunho = null;
+// Tipo na gaveta do celular: os mesmos seis do computador. "Sai" e "Guarda"
+// do topo de Lançamentos juntam dois deles; aí os dois aparecem marcados.
+var EXTRATO_TIPOS_FOLHA = [
+  ['todos', 'Todos'],
+  ['receita', 'Entradas'],
+  ['despesa', 'Saídas'],
+  ['cartao', 'Cartão'],
+  ['investimento', 'Investimentos'],
+  ['sonho', 'Sonhos'],
+];
+
+/** Rótulo da etiqueta do tipo: só os que os blocos Entra/Sai/Guarda não mostram. */
+function _extTipoEtiqueta(tipo) {
+  if (!tipo || tipo === 'todos' || tipo === 'receita') return '';
+  const r = EXTRATO_TIPOS_FOLHA.find((x) => x[0] === tipo);
+  return r ? r[1] : '';
+}
+
+/** As abas do computador acompanham o tipo escolhido em outro lugar. */
+function _extSincronizarAbasTipo() {
+  const ativo = extratoTipoAtivo || 'todos';
+  document.querySelectorAll('.ext-tab').forEach((b) => {
+    const m = (b.getAttribute('onclick') || '').match(/'(\w+)'\)/);
+    b.classList.toggle('on', !!m && m[1] === ativo);
+  });
+}
 
 function _extRotuloOrdem(o) {
   const r = EXTRATO_ORDENS.find((x) => x[0] === o);
@@ -7727,6 +7781,9 @@ function renderizarFiltrosAtivosExtrato() {
   const wrap = document.getElementById('extratoAtivos');
   if (!wrap) return;
   const chips = [];
+  const tipoRot = _extTipoEtiqueta(extratoTipoAtivo);
+  if (tipoRot) chips.push(['tipo', tipoRot]);
+  if (extratoFixoAtivo) chips.push(['fixo', extratoFixoAtivo === 'fixo' ? 'Fixo' : 'Variável']);
   if (extratoOrdem !== 'recentes') chips.push(['ordem', _extRotuloOrdem(extratoOrdem)]);
   if (extratoOrigemAtiva) {
     chips.push(['origem', extratoOrigensDoMes.get(extratoOrigemAtiva) || 'Conta']);
@@ -7754,6 +7811,15 @@ function renderizarFiltrosAtivosExtrato() {
 }
 
 function tirarFiltroExtrato(qual) {
+  if (qual === 'tipo') {
+    extratoTipoAtivo = 'todos';
+    _extSincronizarAbasTipo();
+    return aplicarFiltrosExtrato();
+  }
+  if (qual === 'fixo') {
+    extratoFixoAtivo = '';
+    return aplicarFiltrosExtrato();
+  }
   if (qual === 'ordem') return mudarOrdemExtrato('recentes');
   if (qual === 'origem') {
     extratoOrigemAtiva = '';
@@ -7765,6 +7831,11 @@ function tirarFiltroExtrato(qual) {
 }
 
 function limparFiltrosExtrato() {
+  if (_extTipoEtiqueta(extratoTipoAtivo)) {
+    extratoTipoAtivo = 'todos';
+    _extSincronizarAbasTipo();
+  }
+  extratoFixoAtivo = '';
   extratoOrigemAtiva = '';
   const sel = document.getElementById('extratoOrigem');
   if (sel) sel.value = '';
@@ -7779,9 +7850,8 @@ function _extItensComRascunho(r, ignorar) {
   if (!lista) return [];
   return Array.from(lista.querySelectorAll('.extrato-item:not(.ext-fatura-linha)')).filter(
     (el) =>
-      (!extratoTipoAtivo ||
-        extratoTipoAtivo === 'todos' ||
-        el.dataset.extTipo === extratoTipoAtivo) &&
+      extratoTipoBate(r.tipo || extratoTipoAtivo, el.dataset.extTipo) &&
+      (!extratoFixoAtivo || el.dataset.extFixo === extratoFixoAtivo) &&
       (!extratoBusca || (el.dataset.extBusca || '').includes(extratoBusca)) &&
       (ignorar === 'origem' || !r.origem || el.dataset.extOrigem === r.origem) &&
       (ignorar === 'categoria' || !r.categoria || el.dataset.extCat === r.categoria)
@@ -7794,6 +7864,7 @@ function _extSomaAbs(itens) {
 
 function abrirFolhaFiltros() {
   extratoRascunho = {
+    tipo: extratoTipoAtivo || 'todos',
     ordem: extratoOrdem,
     origem: extratoOrigemAtiva,
     categoria: extratoCategoriaAtiva,
@@ -7823,7 +7894,7 @@ function mudarRascunhoFiltros(campo, valor) {
 }
 
 function limparRascunhoFiltros() {
-  extratoRascunho = { ordem: 'recentes', origem: '', categoria: '' };
+  extratoRascunho = { tipo: 'todos', ordem: 'recentes', origem: '', categoria: '' };
   renderizarFolhaFiltros();
 }
 
@@ -7841,6 +7912,22 @@ function renderizarFolhaFiltros() {
       arg(v) +
       ')">' +
       { recentes: 'Recentes', antigos: 'Antigos', valor: 'Maior valor' }[v] +
+      '</button>';
+  });
+  html += '</div></div>';
+
+  // Tipo: as seis abas do computador, como etiquetas de tocar.
+  const tipoR = r.tipo || 'todos';
+  html += '<div class="ext-folha-sec"><span>Tipo</span><div class="ext-folha-cats">';
+  EXTRATO_TIPOS_FOLHA.forEach(([v, rot]) => {
+    const on = v === 'todos' ? tipoR === 'todos' : tipoR !== 'todos' && extratoTipoBate(tipoR, v);
+    html +=
+      '<button type="button" class="ext-folha-cat" aria-pressed="' +
+      on +
+      '" onclick="mudarRascunhoFiltros(\'tipo\',' +
+      arg(v) +
+      ')">' +
+      rot +
       '</button>';
   });
   html += '</div></div>';
@@ -7911,6 +7998,10 @@ function renderizarFolhaFiltros() {
 function aplicarFolhaFiltros() {
   const r = extratoRascunho;
   if (!r) return fecharFolhaFiltros();
+  if (r.tipo && r.tipo !== extratoTipoAtivo) {
+    extratoTipoAtivo = r.tipo;
+    _extSincronizarAbasTipo();
+  }
   extratoOrigemAtiva = r.origem || '';
   const sel = document.getElementById('extratoOrigem');
   if (sel) sel.value = extratoOrigemAtiva;

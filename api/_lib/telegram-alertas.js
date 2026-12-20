@@ -15,8 +15,15 @@
 //   fatura            → cartaoFaturasCandidatas (via telegram-consultas)
 //   limite de 60%     → atualizarTermometro60
 //   saldo projetado   → saldoCaixaPorConta(refMs futuro)
+//   cobrança em dobro → insightsDuplicadas (o motor do app, o mesmo arquivo)
+//   reajuste          → insightsReajustes (idem)
+//   limite categoria  → estadoLimiteCategoria (Controle Financeiro)
 
 const C = require('./telegram-consultas');
+// O motor de insights do app roda igual no servidor (classic script sem DOM,
+// com module.exports): os avisos de reajuste e de cobrança em dobro são os
+// MESMOS cards do "O que notamos", sem segunda implementação para divergir.
+const I = require('../../web/appliquei-insights.js');
 
 // Ordem = ordem do painel /alertas.
 const TIPOS = [
@@ -25,8 +32,11 @@ const TIPOS = [
   { id: 'fatura_fecha', rotulo: 'Fatura fechando', janela: 'manha' },
   { id: 'fatura_vence', rotulo: 'Fatura vencendo', janela: 'manha' },
   { id: 'saldo_negativo', rotulo: 'Saldo vai ficar negativo', janela: 'manha' },
+  { id: 'cobranca_dupla', rotulo: 'Cobrança em dobro', janela: 'manha' },
   { id: 'limite60', rotulo: 'Limite de 60% da receita', janela: 'noite' },
+  { id: 'limite_categoria', rotulo: 'Limite por categoria', janela: 'noite' },
   { id: 'ritmo', rotulo: 'Ritmo de gasto', janela: 'noite' },
+  { id: 'reajuste', rotulo: 'Conta que subiu de preço', janela: 'noite' },
   { id: 'lembrete', rotulo: 'Lembrete de lançar', janela: 'noite' },
   { id: 'sonho', rotulo: 'Sonho conquistado', janela: 'noite' },
 ];
@@ -426,14 +436,173 @@ function alertasSonho(d) {
     }));
 }
 
+// ─── cobranças que se repetem (motor de insights do app) ────────────────────
+//
+// Os dois avisos abaixo são os cards "foi cobrada 2 vezes" e "subiu de preço"
+// do "O que notamos", vindos das mesmas funções. O que o usuário dispensou no
+// app (appliquei_insights_dispensados, sincronizado) também não vem para cá:
+// quem já disse "já vi isto" na tela não precisa ouvir de novo no Telegram.
+
+function refDoMes(agora) {
+  return { ano: agora.getFullYear(), mes: agora.getMonth() };
+}
+
+function transacoesValidas(d) {
+  return (d.transacoes || []).filter((t) => t && typeof t === 'object');
+}
+
+function dispensadoNoApp(d, id) {
+  const m = d.insightsDispensados;
+  return !!(m && typeof m === 'object' && m[id]);
+}
+
+function pctBR(n) {
+  return String(Math.abs(Number(n) || 0)).replace('.', ',');
+}
+
+// A chave já carrega o mês (o id do insight), então sai uma vez por mês.
+function alertasCobrancaDupla(d, agora) {
+  const ref = refDoMes(agora);
+  return I.duplicadas(transacoesValidas(d), ref)
+    .filter((x) => !dispensadoNoApp(d, x.id))
+    .map((x) => ({
+      tipo: 'cobranca_dupla',
+      chave: `dupla:${x.id}`,
+      texto:
+        `⚠️ <b>${esc(x.rotulo)}</b> aparece <b>${x.ocorrencias} vezes</b> em ${MESES[ref.mes]} ` +
+        `(${brl(x.valorUnitario)} cada). Nos meses anteriores vinha uma vez só: pode ser ` +
+        'cobrança em duplicidade, ou um lançamento repetido sem querer.',
+    }));
+}
+
+// Só o que SUBIU: preço que caiu é boa notícia e fica no app.
+// A chave é o preço novo, não o mês: o detector continua vendo o mesmo
+// reajuste no mês seguinte, e o aviso não pode voltar por isso. Outro
+// reajuste (outro preço) é aviso novo.
+function alertasReajuste(d, agora) {
+  const ref = refDoMes(agora);
+  return I.reajustes(transacoesValidas(d), ref)
+    .filter((x) => x.delta > 0 && !dispensadoNoApp(d, x.id))
+    .map((x) => ({
+      tipo: 'reajuste',
+      chave: `reaj:${I.normalizarDescricao(x.rotulo)}:${Math.round(x.valor * 100)}`,
+      texto:
+        `📈 <b>${esc(x.rotulo)}</b> subiu de ${brl(x.anterior)} para <b>${brl(x.valor)}</b> ` +
+        `(+${pctBR(x.pct)}%) e se manteve por dois meses: <b>${brl(x.impactoAnual)}</b> ` +
+        'a mais em 12 meses.',
+    }));
+}
+
+// ─── limite por categoria (Controle Financeiro) ─────────────────────────────
+//
+// Portado de appliquei-aba-controle-financeiro.js (paridade em
+// test/telegram-alertas.test.js). O limite mora no array de ajustes das
+// categorias ({ v, limite }), a chave futurorico_categoriasDespesa.
+
+// categoriaDespesaUsada
+function usaCategoriaDespesa(cat) {
+  return cat === 'despesa_fixa' || cat === 'despesa_variavel' || cat === 'cartao_credito';
+}
+
+// lancamentoComprometido: o que já está decidido ao entrar no mês.
+function lancamentoComprometido(t) {
+  if (!t) return false;
+  if (t.categoria === 'despesa_fixa' || t.cartaoFixoMensal) return true;
+  if (t.categoria === 'cartao_credito') return /\(\d+\/\d+\)\s*$/.test(String(t.descricao || ''));
+  return !!t.groupId;
+}
+
+// fixoVariavelCategoria
+function fixoVariavelCategoria(d, slug, mes, ano) {
+  let fixo = 0;
+  let variavel = 0;
+  (d.transacoes || []).forEach((t) => {
+    if (!t || t.mes !== mes || t.ano !== ano || t.categoriaDespesa !== slug) return;
+    if (!usaCategoriaDespesa(t.categoria)) return;
+    if (lancamentoComprometido(t)) fixo += Number(t.valor) || 0;
+    else variavel += Number(t.valor) || 0;
+  });
+  return { fixo, variavel };
+}
+
+/**
+ * estadoLimiteCategoria, sem o 'ritmo' (que no app é o selo "acima do ritmo"
+ * e não vira alerta): 'passou' | 'perto' | 'ok' | null sem limite.
+ * 'perto' olha o que ainda pode mudar: o VARIÁVEL em 80% do que o fixo deixou
+ * livre — Moradia só com contas fixas, no valor planejado, não é "perto".
+ */
+function estadoLimiteCategoria(d, slug, mes, ano, valor, limite) {
+  if (!(limite > 0)) return null;
+  if ((Number(valor) || 0) > limite + 0.005) return 'passou';
+  const fv = fixoVariavelCategoria(d, slug, mes, ano);
+  const livre = limite - fv.fixo;
+  if (livre > 0.005 && fv.variavel >= livre * 0.8) return 'perto';
+  return 'ok';
+}
+
+// obterLimiteCategoria, para todas as categorias de uma vez.
+function limitesCategoria(d) {
+  const out = {};
+  (d.categoriasCustom || []).forEach((c) => {
+    if (!c || !c.v) return;
+    const n = Number(c.limite);
+    if (Number.isFinite(n) && n > 0 && !(c.v in out)) out[c.v] = n;
+  });
+  return out;
+}
+
+function alertasLimiteCategoria(d, agora) {
+  const mes = agora.getMonth();
+  const ano = agora.getFullYear();
+  const limites = limitesCategoria(d);
+  const slugs = Object.keys(limites);
+  if (!slugs.length) return [];
+  const gasto = C.resumoMes(d, mes, ano).porCategoria;
+  const diasFaltam = new Date(ano, mes + 1, 0).getDate() - agora.getDate();
+  const rot = d.rotulos || {};
+  const out = [];
+  slugs.forEach((slug) => {
+    const lim = limites[slug];
+    const valor = Number(gasto[slug]) || 0;
+    const estado = estadoLimiteCategoria(d, slug, mes, ano, valor, lim);
+    if (estado !== 'passou' && estado !== 'perto') return;
+    const nome = esc(rot[slug] || slug);
+    const base = `lcat:${slug}:${ano}-${mes}`;
+    if (estado === 'passou') {
+      out.push({
+        tipo: 'limite_categoria',
+        chave: `${base}:passou`,
+        // Pulou direto para "passou": o "perto" do mês não sai depois.
+        implica: [`${base}:perto`],
+        texto:
+          `🔴 <b>${nome}</b> passou do limite de ${MESES[mes]}: ${brl(valor)} de ${brl(lim)} ` +
+          `(<b>${brl(valor - lim)} acima</b>).`,
+      });
+    } else {
+      out.push({
+        tipo: 'limite_categoria',
+        chave: `${base}:perto`,
+        texto:
+          `🟠 <b>${nome}</b> já usou ${brl(valor)} do limite de ${brl(lim)} em ${MESES[mes]}. ` +
+          `Cabem <b>${brl(Math.max(0, lim - valor))}</b> até o fim do mês` +
+          (diasFaltam > 0 ? `, e faltam ${diasFaltam} dias.` : '.'),
+      });
+    }
+  });
+  return out;
+}
+
 const REGRAS = {
   vencimentos: alertasVencimentos,
   vencidas: alertasVencidas,
   fatura_fecha: alertasFaturaFecha,
   fatura_vence: alertasFaturaVence,
   saldo_negativo: alertasSaldoNegativo,
+  cobranca_dupla: alertasCobrancaDupla,
   limite60: alertasLimite60,
+  limite_categoria: alertasLimiteCategoria,
   ritmo: alertasRitmo,
+  reajuste: alertasReajuste,
   lembrete: alertasLembrete,
   sonho: alertasSonho,
 };
@@ -462,6 +631,7 @@ module.exports = {
   janelaDaHora,
   avaliar,
   termometro60,
+  estadoLimiteCategoria,
   // para teste e para a 2c registrar regras novas
   REGRAS,
   aPagar,

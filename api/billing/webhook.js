@@ -3,10 +3,21 @@ const { handler } = require('../_lib/handler');
 const asaas = require('../_lib/asaas');
 const { releaseAppliedCredits } = require('../_lib/billing-sync');
 const { nextPaidUntilMs } = require('../_lib/access');
-const { applyPendingCreditsTo, pushCreditToOpenInvoice } = require('../_lib/credits');
+const {
+  applyPendingCreditsTo,
+  pushCreditToOpenInvoice,
+  reverseReferralCredit,
+} = require('../_lib/credits');
 const cupons = require('../_lib/cupons');
 
 const REFERRAL_PERCENT = 10;
+// Eventos que dizem "esta cobrança foi paga".
+const PAID_EVENTS = new Set([
+  'PAYMENT_CONFIRMED',
+  'PAYMENT_RECEIVED',
+  'PAYMENT_RECEIVED_IN_CASH',
+  'PAYMENT_APPROVED_BY_RISK_ANALYSIS',
+]);
 // O piso do gateway (MIN_PAYMENT_CENTS) e o abatimento de crédito numa
 // fatura vivem em api/_lib/credits.js, junto com a reserva.
 
@@ -111,57 +122,6 @@ async function creditIndicatorFromIndicado(indicadoBilling, payment) {
   );
 
   return generated;
-}
-
-async function reverseReferralCredit(indicatorUid, paymentId) {
-  if (!indicatorUid || !paymentId) return false;
-  const indicatorBillingRef = db()
-    .collection('users')
-    .doc(indicatorUid)
-    .collection('billing')
-    .doc('account');
-  // O crédito de um pagamento pode estar PARTIDO (reservePendingCredits
-  // parte o documento quando só uma fatia cabe na fatura): o original,
-  // gasto, e a sobra, pendente, com o mesmo paymentId. Anular só o original
-  // deixava a sobra valendo desconto depois do estorno/chargeback. Achado
-  // pela caça de pagamentos.
-  const docs = [];
-  const original = await indicatorBillingRef.collection('credits').doc(paymentId).get();
-  if (original.exists) docs.push(original);
-  const irmaos = await indicatorBillingRef
-    .collection('credits')
-    .where('paymentId', '==', paymentId)
-    .get();
-  for (const d of irmaos.docs) if (d.id !== paymentId) docs.push(d);
-
-  let earnings = 0;
-  let pending = 0;
-  for (const d of docs) {
-    const c = d.data() || {};
-    if (c.voidedAt) continue; // já revertido
-    await d.ref.set(
-      {
-        voidedAt: fieldValue().serverTimestamp(),
-        voidedReason: 'payment_refunded',
-      },
-      { merge: true }
-    );
-    const amount = c.amountCents || 0;
-    // Pendente: desconto ainda não aplicado → estorna pending + total.
-    // Já aplicado: o desconto já consumido fica mantido na fatura passada,
-    // mas o earnings total é corrigido para refletir o estorno.
-    earnings += amount;
-    if (!c.appliedAt) pending += amount;
-  }
-  if (!earnings && !pending) return false;
-
-  const stats = { totalReferralEarningsCents: fieldValue().increment(-earnings) };
-  if (pending) stats.pendingDiscountCents = fieldValue().increment(-pending);
-  await indicatorBillingRef.set(
-    { updatedAt: fieldValue().serverTimestamp(), stats },
-    { merge: true }
-  );
-  return true;
 }
 
 module.exports = handler({
@@ -314,8 +274,29 @@ module.exports = handler({
         // do indicador, estorno), mas o estado da assinatura ATUAL não muda.
         const deSubAntiga =
           !isOneShot && !!billing.subscriptionId && payment.subscription !== billing.subscriptionId;
+        // Cobrança que o usuário já pediu de volta pelo app (desistência nos 7
+        // dias). Um aviso de pagamento atrasado na fila do Asaas não pode
+        // devolver o acesso nem criar crédito para o indicador sobre um
+        // dinheiro que voltou.
+        const pagoJaDevolvido =
+          PAID_EVENTS.has(event) &&
+          !!(
+            billing.reembolso &&
+            Array.isArray(billing.reembolso.itens) &&
+            billing.reembolso.itens.some(
+              (i) =>
+                i &&
+                i.id === payment.id &&
+                ['devolvido', 'em_andamento', 'aguardando_conta'].includes(i.estado)
+            )
+          );
+        if (pagoJaDevolvido) {
+          console.warn('[webhook] paid event for a payment already refunded by the app', event);
+          delete update.lastPaymentId;
+          delete update.lastPaymentStatus;
+        }
 
-        switch (event) {
+        switch (pagoJaDevolvido ? null : event) {
           case 'PAYMENT_CONFIRMED':
           case 'PAYMENT_RECEIVED':
           case 'PAYMENT_RECEIVED_IN_CASH':
@@ -327,6 +308,9 @@ module.exports = handler({
               update.trialEndsAt = fieldValue().delete();
             }
             update.lastPaidAt = fieldValue().serverTimestamp();
+            // O prazo de arrependimento (CDC art. 49) conta do PRIMEIRO
+            // pagamento da conta; lastPaidAt anda a cada mês.
+            if (!billing.firstPaidAt) update.firstPaidAt = fieldValue().serverTimestamp();
             // Crédito de TEMPO: soma um ciclo ao que o usuário ainda tinha
             // (janela paga em pé + resto do trial), em vez de recomeçar a
             // contagem no dia do pagamento. Ver nextPaidUntilMs.
@@ -430,6 +414,7 @@ module.exports = handler({
           (event === 'PAYMENT_CONFIRMED' ||
             event === 'PAYMENT_RECEIVED' ||
             event === 'PAYMENT_RECEIVED_IN_CASH') &&
+          !pagoJaDevolvido &&
           billing.referredByUserId
         ) {
           try {
@@ -461,6 +446,7 @@ module.exports = handler({
             event === 'PAYMENT_RECEIVED' ||
             event === 'PAYMENT_RECEIVED_IN_CASH') &&
           billing.promo &&
+          !pagoJaDevolvido &&
           !deSubAntiga
         ) {
           try {
@@ -469,6 +455,32 @@ module.exports = handler({
             if (r.encerrou) paymentExtra.cupomEncerrado = true;
           } catch (e) {
             console.error('[webhook] cupons.registrarPagamento failed', e);
+          }
+        }
+
+        // Pedido de desistência feito pelo app (api/_lib/arrependimento.js):
+        // o aviso da Asaas fecha cada cobrança do pedido. Boleto recusado
+        // (conta bancária errada no formulário) volta a poder ser pedido.
+        if (
+          (event === 'PAYMENT_REFUNDED' || event === 'PAYMENT_REFUND_DENIED') &&
+          billing.reembolso &&
+          Array.isArray(billing.reembolso.itens) &&
+          billing.reembolso.itens.some((i) => i && i.id === payment.id)
+        ) {
+          const negado = event === 'PAYMENT_REFUND_DENIED';
+          const itens = billing.reembolso.itens.map((i) =>
+            i && i.id === payment.id
+              ? Object.assign({}, i, { estado: negado ? 'negado' : 'devolvido' })
+              : i
+          );
+          update.reembolso = Object.assign({}, billing.reembolso, { itens });
+          if (negado) {
+            update.reembolso.estado = 'parcial';
+            update.reembolso.negadoEmMs = Date.now();
+            // A cobrança continua paga: o último status não pode ficar
+            // "RECEIVED" e o gate ler como pago — a janela já foi revogada
+            // e a assinatura parou; o usuário pede de novo pela tela.
+            update.lastPaymentStatus = 'REFUND_REQUESTED';
           }
         }
 
@@ -529,7 +541,7 @@ module.exports = handler({
           }
         }
 
-        if (pid) {
+        if (pid && !pagoJaDevolvido) {
           await paymentsCol(doc)
             .doc(pid)
             .set(

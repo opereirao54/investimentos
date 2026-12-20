@@ -1,0 +1,271 @@
+<!doctype html>
+<!--
+  Appliquei Explica (≈43 s, 1080×1920): "IPVA à vista ou em 3 vezes? A diferença é de R$ 72".
+  Ter 08/12/2026 (adiado de 07/12), faltam 25. SEM Beto e Lia (pedido do fundador): quem fala é a conta.
+  Exemplo: IPVA de R$ 2.400 (4% de um carro de R$ 60 mil, SP). À vista com 3% de desconto: R$ 2.328.
+  Em 3 vezes: 3 × R$ 800, sem desconto. Quem parcela e rende 1% ao mês junta ≈ R$ 23 e deixa R$ 72
+  de desconto: perde ≈ R$ 49. O desconto equivale a render ≈ 3% ao mês; a Selic hoje ≈ 1% ao mês (13,75% ao ano).
+  Número na tela desde o quadro 0. A faixa de 1340 a 1520 fica vazia para a legenda sincronizada.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fontes.css">
+<style>
+  :root {
+    --campo1: #0b1410; --campo2: #0f1f18; --campo3: #112720;
+    --tinta: #f0faf4; --deck: #c8d6cf; --mudo: #9fb3aa;
+    --sinal: #34d399; --primaria: #059669; --ambar: #fbbf24; --vermelho: #f87171; --azul: #60a5fa;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--campo1); }
+  body { font-family: 'Figtree', sans-serif; -webkit-font-smoothing: antialiased; color: var(--tinta); }
+  .palco { position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background: linear-gradient(150deg, var(--campo1) 0%, var(--campo2) 50%, var(--campo3) 100%); }
+  .halo { position: absolute; inset: -20%;
+    background: radial-gradient(60% 40% at 80% 10%, rgba(16,185,129,.22), transparent 70%),
+                radial-gradient(40% 35% at 10% 90%, rgba(5,150,105,.18), transparent 70%); }
+  .malha { position: absolute; inset: 0; }
+  .cena { position: absolute; inset: 0; opacity: 0; }
+  .el { opacity: 0; }
+  .logo-fixo { position: absolute; left: 60px; top: 60px; width: 200px; z-index: 20; }
+  .serie { position: absolute; right: 150px; top: 60px; padding: 10px 20px; border-radius: 99px; border: 2px solid rgba(52,211,153,.45); background: rgba(52,211,153,.12);
+    font-family: 'DM Mono', monospace; font-size: 22px; letter-spacing: .12em; text-transform: uppercase; color: var(--sinal); z-index: 20; }
+  .barra-t { position: absolute; left: 0; bottom: 0; height: 8px; background: linear-gradient(90deg, var(--primaria), var(--sinal)); z-index: 30; }
+
+  .regra-t { position: absolute; left: 0; right: 0; top: 230px; text-align: center; }
+  .regra-t small { display: block; font-family: 'DM Mono', monospace; font-size: 34px; letter-spacing: .18em; text-transform: uppercase; color: var(--mudo); }
+  .regra-t b { display: block; margin-top: 6px; font-size: 124px; font-weight: 900; letter-spacing: -.04em; line-height: 1; }
+  .regra-t b em { font-style: normal; color: var(--sinal); }
+
+  .opc { position: absolute; width: 450px; height: 440px; padding: 40px 24px; border-radius: 40px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  .opc small { font-family: 'DM Mono', monospace; font-size: 34px; letter-spacing: .14em; text-transform: uppercase; color: var(--deck); }
+  .opc .v { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 64px; letter-spacing: -.05em; line-height: 1; white-space: nowrap; }
+  .opc .s { font-size: 36px; font-weight: 800; color: var(--deck); }
+  .opc.a { background: rgba(52,211,153,.1); border: 4px solid rgba(52,211,153,.65); box-shadow: 0 0 70px rgba(52,211,153,.14); }
+  .opc.a .v { color: var(--sinal); }
+  .opc.b { background: rgba(240,250,244,.06); border: 4px solid rgba(240,250,244,.3); }
+
+  .soma { position: absolute; left: 90px; right: 90px; text-align: center; }
+  .soma small { display: block; font-family: 'DM Mono', monospace; font-size: 30px; letter-spacing: .16em; text-transform: uppercase; color: var(--mudo); }
+  .soma .v { display: block; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 150px; letter-spacing: -.06em; line-height: 1.05; color: var(--vermelho); white-space: nowrap; }
+
+  .conta { position: absolute; left: 90px; right: 90px; padding: 40px 44px; border-radius: 40px; background: rgba(52,211,153,.08); border: 3px solid rgba(52,211,153,.55); box-shadow: 0 0 80px rgba(52,211,153,.14); text-align: center; }
+  .conta .eq { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 76px; letter-spacing: -.04em; color: var(--deck); }
+  .conta .rot { margin-top: 18px; font-family: 'DM Mono', monospace; font-size: 32px; letter-spacing: .16em; text-transform: uppercase; color: var(--mudo); }
+  .conta .tot { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 170px; letter-spacing: -.06em; color: var(--sinal); line-height: 1.05; white-space: nowrap; }
+  .conta small { display: block; font-size: 34px; color: var(--mudo); }
+
+  .parc { position: absolute; left: 70px; right: 70px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .parc div { padding: 26px 0; border-radius: 28px; text-align: center; background: rgba(240,250,244,.06); border: 3px solid rgba(240,250,244,.3); opacity: 0; }
+  .parc small { display: block; font-family: 'DM Mono', monospace; font-size: 28px; letter-spacing: .12em; text-transform: uppercase; color: var(--deck); }
+  .parc b { display: block; margin-top: 8px; font-family: 'DM Mono', monospace; font-weight: 500; font-size: 58px; letter-spacing: -.05em; }
+
+  .regua { position: absolute; left: 90px; right: 90px; }
+  .regua .r { display: flex; justify-content: space-between; align-items: baseline; font-size: 38px; font-weight: 900; margin-bottom: 14px; }
+  .regua .r span { font-family: 'DM Mono', monospace; font-weight: 500; font-size: 56px; }
+  .regua .tr { position: relative; height: 76px; border-radius: 38px; background: rgba(240,250,244,.08); overflow: hidden; }
+  .regua .tr i { display: block; height: 100%; width: 0; border-radius: 38px; }
+
+  .lin2 { position: absolute; left: 70px; right: 70px; height: 190px; padding: 26px 36px; border-radius: 36px; background: rgba(240,250,244,.06); border: 3px solid rgba(240,250,244,.2); display: flex; align-items: center; gap: 28px; }
+  .lin2 .em { flex: none; font-size: 84px; }
+  .lin2 b { display: block; font-size: 56px; font-weight: 900; letter-spacing: -.03em; line-height: 1; }
+  .lin2 small { display: block; margin-top: 8px; font-size: 38px; color: var(--deck); }
+  .chip { position: absolute; left: 0; right: 0; text-align: center; }
+  .chip span { display: inline-block; padding: 14px 32px; border-radius: 20px; border: 3px solid rgba(240,250,244,.4); font-size: 44px; font-weight: 800; color: var(--deck); }
+
+  .manda { position: absolute; left: 0; right: 0; top: 300px; text-align: center; }
+  .manda .ic { width: 170px; height: 170px; margin: 0 auto; border-radius: 44px; background: var(--sinal); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 70px rgba(52,211,153,.4); }
+  .manda .ic svg { width: 96px; height: 96px; margin-left: -8px; }
+  .manda b { display: block; margin-top: 34px; font-size: 64px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+  .assina { position: absolute; left: 0; right: 0; top: 760px; text-align: center; }
+  .assina img { width: 420px; }
+  .assina p { margin-top: 24px; font-size: 44px; font-weight: 800; color: var(--deck); }
+  .assina p em { font-style: normal; color: var(--sinal); }
+  .aviso { position: absolute; left: 70px; right: 70px; top: 1010px; padding: 20px 26px; border-radius: 22px; background: rgba(11,20,16,.9); border: 2px solid rgba(240,250,244,.35); text-align: center; font-size: 29px; line-height: 1.36; color: var(--tinta); }
+  .flash { position: absolute; inset: 0; background: var(--campo1); opacity: 0; pointer-events: none; z-index: 25; }
+</style>
+</head>
+<body>
+<div class="palco" id="palco">
+  <div class="halo"></div>
+  <svg class="malha" id="malha" viewBox="0 0 1080 1920"></svg>
+  <img class="logo-fixo" id="logoFixo" src="wordmark.svg" alt="Appliquei">
+  <div class="serie" id="serie">Appliquei Explica</div>
+
+  <!-- 1. GANCHO: as duas opções e a diferença, desde o quadro 0 -->
+  <div class="cena" id="c1">
+    <div class="regra-t"><small style="font-size:30px;">IPVA 2027 · carro de R$ 60 mil (exemplo)</small><b style="font-size:116px;line-height:1.02;"><em>À vista</em><br>ou em <em>3 vezes</em>?</b></div>
+    <div class="opc a el" id="oa" style="left:70px;top:650px;"><small>À vista</small><span class="v">R$ 2.328</span><span class="s">com 3% de desconto</span></div>
+    <div class="opc b el" id="ob" style="left:560px;top:650px;"><small>Em 3 vezes</small><span class="v">3 × R$ 800</span><span class="s">R$ 2.400, sem desconto</span></div>
+    <div class="soma el" id="dl" style="top:1120px;"><small>a diferença no exemplo</small><span class="v" id="dlv" style="color:var(--ambar)">R$ 72</span></div>
+  </div>
+
+  <!-- 2. A CONTA -->
+  <div class="cena" id="c2">
+    <div class="soma el" id="t2" style="top:250px;"><small>carro de exemplo · alíquota de SP</small><span class="v" id="t2v" style="color:var(--tinta);font-size:100px;">R$ 60 mil × 4%</span></div>
+    <div class="conta el" id="cq" style="top:520px;">
+      <div class="eq"><span>R$ 2.400</span> <span id="e2" style="color:var(--ambar);opacity:0">− 3%</span></div>
+      <div class="rot">à vista · janeiro</div>
+      <div class="tot" id="cqv" style="font-size:150px">R$ 2.400</div>
+    </div>
+    <div class="parc" style="top:985px;"><div id="p1"><small>1ª · janeiro</small><b>R$ 800</b></div><div id="p2"><small>2ª parcela</small><b>R$ 800</b></div><div id="p3"><small>3ª parcela</small><b>R$ 800</b></div></div>
+    <div class="soma el" id="t3" style="top:1225px;"><small>3 vezes (exemplo) · total R$ 2.400</small></div>
+  </div>
+
+  <!-- 3. QUEM PARCELA -->
+  <div class="cena" id="c3">
+    <div class="regra-t" style="top:240px;"><small>Quem parcela</small><b style="font-size:96px;line-height:1.04;">deixa o dinheiro<br><em>rendendo</em></b></div>
+    <div class="regua el" id="r1" style="top:640px;"><div class="r">Se render 1% ao mês <span id="v1" style="color:var(--sinal)">R$ 0</span></div><div class="tr"><i id="i1" style="background:var(--sinal)"></i></div></div>
+    <div class="regua el" id="r2" style="top:850px;"><div class="r">Desconto que ficou na mesa <span id="v2" style="color:var(--ambar)">R$ 0</span></div><div class="tr"><i id="i2" style="background:var(--ambar)"></i></div></div>
+    <div class="soma el" id="pd" style="top:1070px;"><small>quem parcela fica com</small><span class="v" id="pdv">− R$ 49</span></div>
+  </div>
+
+  <!-- 4. QUEM PAGA À VISTA -->
+  <div class="cena" id="c4">
+    <div class="regra-t" style="top:240px;"><small>Quem paga à vista</small><b id="g49" style="font-size:150px;color:var(--sinal);margin-top:14px;">+ R$ 0</b><small style="margin-top:6px;font-size:30px;">na frente, neste exemplo</small></div>
+    <div class="regua el" id="r3" style="top:690px;"><div class="r">O desconto vale <span style="color:var(--sinal)">≈ 3% ao mês</span></div><div class="tr"><i id="i3" style="background:var(--sinal)"></i></div></div>
+    <div class="regua el" id="r4" style="top:890px;"><div class="r" style="font-size:34px">Selic 13,75% a.a. (08/12) <span style="color:var(--azul)">≈ 1% ao mês</span></div><div class="tr"><i id="i4" style="background:var(--azul)"></i></div></div>
+    <div class="conta el" id="rg" style="top:1100px;padding:26px 40px;"><div class="rot" style="margin-top:0">regra de bolso</div><div class="eq" style="font-size:64px;">3% ÷ 1 mês ≈ 3% ao mês</div><small>você adianta, em média, 1 mês</small></div>
+  </div>
+
+  <!-- 5. QUANDO NÃO VALE -->
+  <div class="cena" id="c5">
+    <div class="lin2 el" id="y1" style="top:300px;border-color:rgba(52,211,153,.6);background:rgba(52,211,153,.08);"><span class="em">✅</span><div><b>Dinheiro já na mão</b><small>neste exemplo, o desconto pesa mais</small></div></div>
+    <div class="lin2 el" id="y2" style="top:540px;border-color:rgba(248,113,113,.6);background:rgba(248,113,113,.08);"><span class="em">⚠️</span><div><b>Empréstimo ou aperto</b><small>a conta vira ao contrário</small></div></div>
+    <div class="chip el" id="y3" style="top:830px;"><span>📍 O desconto muda por estado</span></div>
+    <div class="soma el" id="y4" style="top:970px;"><small>confira o do seu estado</small></div>
+  </div>
+
+  <!-- 6. FECHO -->
+  <div class="cena" id="c6">
+    <div class="manda el" id="mn"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3z" fill="#052e1f"/></svg></div><b>Manda pra quem<br>tem carro</b></div>
+    <div class="assina el" id="as"><img src="wordmark.svg" alt="Appliquei"><p>Mais contas assim: <em>siga o Appliquei</em></p></div>
+    <div class="aviso el" id="av">Educacional, não é recomendação financeira. Exemplo de SP: IPVA de R$ 2.400 (4% de R$ 60 mil), 3% de desconto à vista ou parcelas sem desconto. Selic: 13,75% ao ano em 08/12/2026, antes do IR; o Copom decide em 09/12. Desconto e parcelas variam por estado.</div>
+  </div>
+
+  <div class="flash" id="fl"></div>
+  <div class="barra-t" id="barraT"></div>
+</div>
+<script>
+  function $(id) { return document.getElementById(id); }
+  (function () {
+    const L = 1080, A = 1920, m = [];
+    for (let x = 60; x < L; x += 60) m.push(`<line x1="${x}" y1="0" x2="${x}" y2="${A}" stroke="#f0faf4" stroke-opacity=".03"/>`);
+    for (let y = 60; y < A; y += 60) m.push(`<line x1="0" y1="${y}" x2="${L}" y2="${y}" stroke="#f0faf4" stroke-opacity=".03"/>`);
+    $('malha').innerHTML = m.join('');
+  })();
+
+  const NAR = [[0.2, 5.45, "IPVA à vista ou em três vezes? Neste exemplo, a diferença é de setenta e dois reais."], [5.75, 17.51, "Num carro de sessenta mil reais, o IPVA a quatro por cento dá dois mil e quatrocentos. À vista, em janeiro, com três por cento de desconto, são dois mil trezentos e vinte e oito. Em três vezes, oitocentos por mês."], [17.81, 24.99, "Quem parcela deixa o dinheiro rendendo: a um por cento ao mês, uns vinte e três reais. Mas o desconto era de setenta e dois."], [25.31, 33.44, "Neste exemplo, quem paga à vista fica uns quarenta e nove reais na frente. É como render três por cento ao mês; a Selic hoje dá perto de um."], [33.71, 41.35, "Se pagar à vista exigir empréstimo ou te deixar sem dinheiro no mês, a conta vira. O desconto muda por estado: confira o seu."], [41.61, 44.32, "Manda pra quem tem carro. E segue o Appliquei."]];
+  const DUR = +(NAR[NAR.length - 1][1] + 0.9).toFixed(2);
+  const CENAS = NAR.map((f, i) => ['c' + (i + 1), i === 0 ? 0 : f[0] - 0.15, i + 1 < NAR.length ? NAR[i + 1][0] - 0.15 : DUR + 0.2]);
+  // tempos reais de cada palavra (legenda.json, medidos no áudio)
+  const PAL = [[0, 0.24, "IPVA"], [0, 0.668, "à"], [0, 0.882, "vista"], [0, 1.31, "ou"], [0, 1.524, "em"], [0, 1.738, "três"], [0, 1.952, "vezes?"], [0, 2.76, "Neste"], [0, 3.047, "exemplo,"], [0, 3.477, "a"], [0, 3.62, "diferença"], [0, 4.193, "é"], [0, 4.337, "de"], [0, 4.48, "setenta"], [0, 4.91, "e"], [0, 5.053, "dois"], [0, 5.197, "reais."], [1, 5.79, "Num"], [1, 5.972, "carro"], [1, 6.337, "de"], [1, 6.519, "sessenta"], [1, 7.066, "mil"], [1, 7.248, "reais,"], [1, 7.65, "o"], [1, 7.801, "IPVA"], [1, 8.103, "a"], [1, 8.254, "quatro"], [1, 8.557, "por"], [1, 8.708, "cento"], [1, 9.21, "dá"], [1, 9.38, "dois"], [1, 9.55, "mil"], [1, 9.72, "e"], [1, 9.89, "quatrocentos."], [1, 10.77, "À"], [1, 10.923, "vista,"], [1, 11.35, "em"], [1, 11.475, "janeiro,"], [1, 12.07, "com"], [1, 12.208, "três"], [1, 12.346, "por"], [1, 12.483, "cento"], [1, 12.759, "de"], [1, 12.897, "desconto,"], [1, 13.55, "são"], [1, 13.685, "dois"], [1, 13.82, "mil"], [1, 13.955, "trezentos"], [1, 14.36, "e"], [1, 14.495, "vinte"], [1, 14.765, "e"], [1, 14.9, "oito."], [1, 15.49, "Em"], [1, 15.675, "três"], [1, 15.86, "vezes,"], [1, 16.45, "oitocentos"], [1, 17.09, "por"], [1, 17.25, "mês."], [2, 17.85, "Quem"], [2, 18.001, "parcela"], [2, 18.453, "deixa"], [2, 18.755, "o"], [2, 18.905, "dinheiro"], [2, 19.358, "rendendo:"], [2, 20.21, "a"], [2, 20.364, "um"], [2, 20.519, "por"], [2, 20.673, "cento"], [2, 20.981, "ao"], [2, 21.136, "mês,"], [2, 21.43, "uns"], [2, 21.623, "vinte"], [2, 22.01, "e"], [2, 22.203, "três"], [2, 22.397, "reais."], [2, 23.03, "Mas"], [2, 23.172, "o"], [2, 23.313, "desconto"], [2, 23.738, "era"], [2, 24.021, "de"], [2, 24.162, "setenta"], [2, 24.587, "e"], [2, 24.728, "dois."], [3, 25.35, "Neste"], [3, 25.657, "exemplo,"], [3, 26.117, "quem"], [3, 26.27, "paga"], [3, 26.577, "à"], [3, 26.73, "vista"], [3, 27.037, "fica"], [3, 27.343, "uns"], [3, 27.497, "quarenta"], [3, 27.957, "e"], [3, 28.11, "nove"], [3, 28.417, "reais"], [3, 28.57, "na"], [3, 28.723, "frente."], [3, 29.53, "É"], [3, 29.692, "como"], [3, 30.015, "render"], [3, 30.339, "três"], [3, 30.501, "por"], [3, 30.663, "cento"], [3, 30.986, "ao"], [3, 31.148, "mês;"], [3, 31.73, "a"], [3, 31.89, "Selic"], [3, 32.21, "hoje"], [3, 32.53, "dá"], [3, 32.69, "perto"], [3, 33.01, "de"], [3, 33.17, "um."], [4, 33.75, "Se"], [4, 33.913, "pagar"], [4, 34.24, "à"], [4, 34.404, "vista"], [4, 34.731, "exigir"], [4, 35.221, "empréstimo"], [4, 35.875, "ou"], [4, 36.039, "te"], [4, 36.202, "deixar"], [4, 36.529, "sem"], [4, 36.693, "dinheiro"], [4, 37.183, "no"], [4, 37.347, "mês,"], [4, 37.69, "a"], [4, 37.826, "conta"], [4, 38.098, "vira."], [4, 38.93, "O"], [4, 39.06, "desconto"], [4, 39.45, "muda"], [4, 39.71, "por"], [4, 39.84, "estado:"], [4, 40.57, "confira"], [4, 40.978, "o"], [4, 41.114, "seu."], [5, 41.65, "Manda"], [5, 41.941, "pra"], [5, 42.087, "quem"], [5, 42.233, "tem"], [5, 42.379, "carro."], [5, 43.17, "E"], [5, 43.319, "segue"], [5, 43.616, "o"], [5, 43.764, "Appliquei."]];
+  const limpa = (w) => w.toLowerCase().replace(/[^a-zà-ú0-9]/g, '');
+  function quando(i, palavra) {
+    const ws = palavra.split(' ').map(limpa).filter(Boolean);
+    const L = PAL.filter((p) => p[0] === i);
+    for (let k = 0; k <= L.length - ws.length; k++)
+      if (ws.every((w, j) => limpa(L[k + j][2]) === w)) return L[k][1] - CENAS[i][1] - 0.1;
+    const [a, b, txt] = NAR[i], k = txt.indexOf(palavra);
+    return (a - CENAS[i][1]) + (k < 0 ? 0 : k / txt.length) * (b - a) - 0.1;
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+  const easeBack = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  function surge(el, lt, a, dur, dy) {
+    const p = easeBack(prog(lt, a, a + (dur || 0.4)));
+    el.style.opacity = clamp(p, 0, 1);
+    el.style.transform = `translateY(${(1 - p) * (dy == null ? 40 : dy)}px) scale(${0.85 + 0.15 * p})`;
+  }
+  const reais = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  const pulso = (lt, a) => Math.sin(clamp((lt - a) / 0.6, 0, 1) * Math.PI);
+
+  function render(t) {
+    for (const [id, a, b] of CENAS) {
+      const el = $(id);
+      const dentro = t >= a - 0.01 && t < b;
+      const fadeIn = id === 'c1' ? 1 : easeOut(prog(t, a, a + 0.25));
+      const fadeOut = 1 - prog(t, b - 0.2, b);
+      el.style.opacity = dentro ? Math.min(fadeIn, fadeOut) : 0;
+      el.style.display = dentro ? 'block' : 'none';
+      if (dentro) cenaExtra(id, t - a);
+    }
+    const fim = CENAS[CENAS.length - 1][1];
+    $('serie').style.opacity = t < fim ? 1 : 1 - prog(t, fim, fim + 0.3);
+    $('barraT').style.width = (clamp(t / DUR, 0, 1) * 1080).toFixed(1) + 'px';
+  }
+
+  function cenaExtra(id, lt) {
+    const q = (p) => quando(+id.slice(1) - 1, p);
+    if (id === 'c1') {
+      // quadro 0: as duas opções e a diferença já estão na tela
+      surge($('oa'), lt, 0.02, 0.35, 40);
+      surge($('ob'), lt, 0.2, 0.35, 40);
+      surge($('dl'), lt, 0.5, 0.4, 20);
+      const a = q('setenta'), p = pulso(lt, a);
+      $('dlv').style.transform = `scale(${1 + 0.1 * p})`;
+      $('oa').style.boxShadow = `0 0 ${(70 + 40 * pulso(lt, q('à vista'))).toFixed(0)}px rgba(52,211,153,.2)`;
+    }
+    if (id === 'c2') {
+      surge($('t2'), lt, 0.05, 0.4, 20);
+      surge($('cq'), lt, Math.max(0.3, q('dois mil e quatrocentos') - 0.1), 0.4, 30);
+      const d = q('três por cento');
+      $('e2').style.opacity = prog(lt, d, d + 0.3);
+      const v = q('dois mil trezentos');
+      $('cqv').textContent = reais(2400 - 72 * easeOut(prog(lt, v - 0.1, v + 1.2)));
+      $('cqv').style.transform = `scale(${1 + 0.06 * pulso(lt, v + 1.0)})`;
+      const e = q('Em três vezes');
+      ['p1', 'p2', 'p3'].forEach((p, i) => {
+        const s = easeBack(prog(lt, e + i * 0.25, e + 0.35 + i * 0.25));
+        $(p).style.opacity = clamp(s, 0, 1);
+        $(p).style.transform = `translateY(${(1 - s) * 30}px) scale(${0.85 + 0.15 * s})`;
+      });
+      surge($('t3'), lt, e + 0.9, 0.4, 10);
+    }
+    if (id === 'c3') {
+      surge($('r1'), lt, q('um por cento') - 0.3, 0.4, 20);
+      const a = q('um por cento'), b = q('vinte e três');
+      const p1 = easeOut(prog(lt, a, b + 0.8));
+      $('i1').style.width = (32 * p1).toFixed(1) + '%';
+      $('v1').textContent = reais(23 * p1);
+      surge($('r2'), lt, q('desconto') - 0.2, 0.4, 20);
+      const c = q('setenta e dois'), p2 = easeOut(prog(lt, q('desconto'), c + 0.9));
+      $('i2').style.width = (100 * p2).toFixed(1) + '%';
+      $('v2').textContent = reais(72 * p2);
+      surge($('pd'), lt, c - 0.1, 0.45, 20);
+      $('pdv').style.transform = `scale(${1 + 0.08 * pulso(lt, c + 0.3)})`;
+    }
+    if (id === 'c4') {
+      const a = q('quarenta');
+      $('g49').textContent = '+ R$ 49';
+      $('g49').style.transform = `scale(${1 + 0.08 * pulso(lt, a)})`;
+      surge($('r3'), lt, q('render') - 0.1, 0.4, 20);
+      $('i3').style.width = (100 * easeOut(prog(lt, q('render'), q('render') + 1.0))).toFixed(1) + '%';
+      surge($('r4'), lt, q('Selic') - 0.1, 0.4, 20);
+      $('i4').style.width = (33 * easeOut(prog(lt, q('Selic'), q('Selic') + 1.0))).toFixed(1) + '%';
+      surge($('rg'), lt, q('perto de um') + 0.2, 0.45, 30);
+    }
+    if (id === 'c5') {
+      surge($('y1'), lt, 0.1, 0.4, 30);
+      surge($('y2'), lt, q('empréstimo') - 0.3, 0.4, 30);
+      surge($('y3'), lt, q('muda por estado') - 0.3, 0.4, 20);
+      surge($('y4'), lt, q('confira') , 0.4, 10);
+    }
+    if (id === 'c6') {
+      surge($('mn'), lt, 0.1, 0.4, 40);
+      $('mn').querySelector('.ic').style.transform = `scale(${1 + 0.06 * Math.sin(lt * 7) * prog(lt, 0.5, 1)})`;
+      surge($('as'), lt, q('E segue'), 0.45, 40); surge($('av'), lt, 0.5, 0.4, 10);
+      $('logoFixo').style.opacity = 1 - prog(lt, q('E segue') - 0.3, q('E segue'));
+    } else $('logoFixo').style.opacity = 1;
+    // corte: flash na cor do fundo no começo de cada cena (menos a 1ª)
+    const n = +id.slice(1);
+    $('fl').style.opacity = n > 1 ? 0.6 * (1 - prog(lt, 0, 0.18)) : 0;
+  }
+  window.render = render;
+  render(0);
+</script>
+</body>
+</html>

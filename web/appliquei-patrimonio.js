@@ -1532,6 +1532,58 @@ function mpCustoMedioMensal(hoje) {
  * resgate varia), quantos meses o caixa cobre do gasto médio, e os proventos
  * previstos para 12 meses.
  */
+// O que conta como reserva para "quantos meses aguenta". Antes era só o saldo
+// em conta, e quem guarda a reserva numa classe "Reserva de Emergência" via
+// 1,6 mês quando tinha 3,9. Agora o padrão soma as duas, e a pessoa marca o
+// que mais conta (no celular, em "Aguenta um imprevisto?"; no web, no Fôlego).
+// Preferência do aparelho, como as outras escolhas de tela.
+var MP_RESERVA_CHAVE = 'appliquei_reserva_conta';
+var MP_RESERVA_PADRAO = ['saldo', 'reserva_emergencia'];
+var MP_RESERVA_OPCOES = [
+  ['saldo', 'Dinheiro em conta', 'saldo dos bancos'],
+  ['reserva_emergencia', 'Reserva de Emergência', 'a classe da sua carteira'],
+  ['renda_fixa', 'Renda Fixa', 'o prazo de resgate varia'],
+  ['renda_variavel', 'Ações e FIIs', 'o preço muda todo dia'],
+  ['previdencia', 'Previdência', 'resgate com prazo e imposto'],
+];
+
+function mpReservaEscolha() {
+  try {
+    const v = JSON.parse(localStorage.getItem(MP_RESERVA_CHAVE) || 'null');
+    if (Array.isArray(v)) return v.filter((k) => typeof k === 'string');
+  } catch (e) {
+    /* sem armazenamento: fica o padrão */
+  }
+  return MP_RESERVA_PADRAO.slice();
+}
+
+/** Cada parte que pode contar como reserva, com o valor de hoje e se conta. */
+function mpReservaPartes(kpis, porCategoria, escolha) {
+  const cat = porCategoria || {};
+  const marcadas = escolha || mpReservaEscolha();
+  return MP_RESERVA_OPCOES.map((o) => {
+    const valor =
+      o[0] === 'saldo'
+        ? Math.max(0, Number(kpis && kpis.saldo) || 0)
+        : cat[o[0]]
+          ? cat[o[0]].atual
+          : 0;
+    return { chave: o[0], rotulo: o[1], sub: o[2], valor, conta: marcadas.indexOf(o[0]) !== -1 };
+  }).filter((p) => p.chave === 'saldo' || p.valor > 0.005 || p.conta);
+}
+
+/** Marca ou desmarca uma parte da reserva e redesenha o patrimônio. */
+function mpReservaAlternar(chave, on) {
+  const atual = mpReservaEscolha().filter((k) => k !== chave);
+  if (on) atual.push(chave);
+  try {
+    localStorage.setItem(MP_RESERVA_CHAVE, JSON.stringify(atual));
+  } catch (e) {
+    /* sem armazenamento: vale até recarregar */
+  }
+  if (typeof renderMeuPatrimonio === 'function') renderMeuPatrimonio(true);
+}
+
 function mpFolego(kpis, consolidado) {
   const cat = (consolidado && consolidado.porCategoria) || {};
   const liquidoInv =
@@ -1539,7 +1591,9 @@ function mpFolego(kpis, consolidado) {
     (cat.reserva_emergencia ? cat.reserva_emergencia.atual : 0);
   const disponivel = Math.max(0, kpis.saldo) + liquidoInv;
   const custo = mpCustoMedioMensal(new Date());
-  const reservaMeses = custo > 0 ? Math.max(0, kpis.saldo) / custo : null;
+  const reservaPartes = mpReservaPartes(kpis, cat);
+  const reservaValor = reservaPartes.reduce((a, p) => a + (p.conta ? p.valor : 0), 0);
+  const reservaMeses = custo > 0 ? reservaValor / custo : null;
   let proventos = null;
   if (typeof projecaoProventos12m === 'function' && typeof obterResumoCarteira === 'function') {
     try {
@@ -1553,6 +1607,8 @@ function mpFolego(kpis, consolidado) {
     pctDisponivel: mpFatiaDoTotal(disponivel, kpis.total),
     custoMedio: custo,
     reservaMeses,
+    reservaValor,
+    reservaPartes,
     proventos: proventos && proventos.total > 0 ? proventos : null,
   };
 }
@@ -2123,6 +2179,53 @@ function mpRenderClassesWeb(consolidado) {
     .join('');
 }
 
+/** "o saldo em conta e a Reserva de Emergência" — o que entrou na conta da reserva. */
+function mpReservaFrase(partes) {
+  const nomes = (partes || [])
+    .filter((p) => p.conta)
+    .map((p) => (p.chave === 'saldo' ? 'o saldo em conta' : p.rotulo));
+  if (!nomes.length) return 'nada marcado como reserva';
+  return nomes.length === 1
+    ? nomes[0]
+    : nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+}
+
+/**
+ * As caixas de "O que conta como reserva?". A mesma lista no web (recolhida
+ * no Fôlego) e no celular (folha "Aguenta um imprevisto?"): as duas chamam
+ * mpReservaAlternar, que grava a escolha e redesenha.
+ */
+function mpReservaEscolhaHtml(partes, classe) {
+  if (!partes || !partes.length) return '';
+  const linhas = partes
+    .map(
+      (p) =>
+        '<label class="' +
+        classe +
+        '-op"><input type="checkbox"' +
+        (p.conta ? ' checked' : '') +
+        ' onchange="mpReservaAlternar(\'' +
+        p.chave +
+        '\', this.checked)"><span class="' +
+        classe +
+        '-nm"><b>' +
+        mpEsc(p.rotulo) +
+        '</b><small>' +
+        p.sub +
+        '</small></span><span class="' +
+        classe +
+        '-vl mpd-oculta valor-mascarado">' +
+        mpEsc(mpFmtBRL(p.valor)) +
+        '</span></label>'
+    )
+    .join('');
+  return classe === 'mpd-res'
+    ? '<details class="mpd-res"><summary>O que conta como reserva?</summary>' +
+        linhas +
+        '</details>'
+    : '<div class="' + classe + '">' + linhas + '</div>';
+}
+
 /** Fôlego: liquidez, reserva em meses e proventos previstos. */
 function mpRenderFolegoWeb(d) {
   const el = document.getElementById('mpwFolego');
@@ -2149,11 +2252,14 @@ function mpRenderFolegoWeb(d) {
       '</span></div>' +
       '<small>' +
       (f.reservaMeses == null
-        ? 'Lance seus gastos no Controle para calcularmos quantos meses o saldo em conta cobre.'
-        : 'o saldo em conta dividido pelo seu gasto médio de <span class="mpd-oculta">' +
+        ? 'Lance seus gastos no Controle para calcularmos quantos meses a reserva cobre.'
+        : mpReservaFrase(f.reservaPartes) +
+          ' dividido pelo seu gasto médio de <span class="mpd-oculta">' +
           mpEsc(mpFmtBRL(f.custoMedio)) +
           '</span> por mês') +
-      '</small></div>'
+      '</small>' +
+      mpReservaEscolhaHtml(f.reservaPartes, 'mpd-res') +
+      '</div>'
   );
   if (f.proventos)
     blocos.push(

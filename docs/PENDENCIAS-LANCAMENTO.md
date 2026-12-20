@@ -3,7 +3,7 @@
 Lista viva do que falta para abrir a Appliquei a mais testadores e depois
 divulgar. Ao concluir um item, mova-o para "Feito" com a data e o PR.
 
-Última revisão: 07/11/2026.
+Última revisão: 14/12/2026.
 
 ## Entrada em produção (cobrança de verdade)
 
@@ -15,12 +15,17 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 - [ ] **Chave de produção** (`$aact_prod_...`) em `ASAAS_API_KEY` no lugar
       da do sandbox, na mesma Vercel de hoje (um ambiente só, sem
       homologação). `ASAAS_API_URL=https://api.asaas.com/v3` (ou vazia).
-      A partir daí todo teste de pagamento cobra de verdade.
+      A partir daí todo teste de pagamento cobra de verdade. Se a chave for
+      criada com permissões escolhidas, marcar também a de **estorno**
+      (`PAYMENT_REFUND:WRITE`): sem ela o botão de desistência para a
+      assinatura mas não devolve o dinheiro (o usuário vê "não conseguimos
+      devolver agora" e pode tentar de novo).
 - [ ] **`ASAAS_WEBHOOK_TOKEN` novo** + **webhook criado na conta de produção**
-      com todos os eventos de Cobrança e Assinatura (inclui os quatro do item
+      com todos os eventos de Cobrança e Assinatura (inclui os cinco do item
       "Webhook da Asaas" abaixo).
 - [ ] **Redeploy** e **teste com cartão real**: assinar → acesso liberado →
-      webhook `200` no painel → estornar → acesso cai.
+      webhook `200` no painel → Minha assinatura → "Desistir e receber de
+      volta" → o estorno aparece no painel e o acesso cai.
 - [ ] **Domínio próprio** (ex.: appliquei.com.br). Hoje o canônico é
       `investimentos-ebon.vercel.app` (script no `<head>` do app). Ao trocar:
       canônico no app, URL do webhook no Asaas, domínios autorizados no
@@ -29,14 +34,26 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       de abrir para o público.
 - [ ] **Sentry do navegador**: `window.__APPLIQUEI_SENTRY_DSN__` está vazio no
       HTML (só o servidor reporta erro hoje).
-- [ ] **Termos v2026-10-26**: saiu a seção do Applicash; todos aceitam de
-      novo no próximo acesso. Entra na revisão jurídica abaixo.
+- [ ] **Termos v2026-12-14**: o arrependimento passou a ser pelo botão
+      Desistir do app, com prazo (23h59 de Brasília do 7º dia), como o
+      dinheiro volta em cada meio e os dias grátis preservados (a v2026-10-26
+      tinha tirado a seção do Applicash). Todos aceitam de novo no próximo
+      acesso. Entra na revisão jurídica abaixo.
 
 ## Jurídico (antes de divulgar)
 
 - [ ] **Carteira sugerida × CVM.** Consultar advogado de mercado de capitais:
       sugerir ativos e valores por ativo exige credenciamento (Res. CVM 19/20)?
       Pode exigir ajuste no produto ou parceria com analista CNPI.
+- [ ] **Aviso de risco da Carteira no celular numa linha** (13/12/2026).
+      No celular a tela mostra só "Sugestão informativa, não é recomendação
+      de investimento. Investir tem risco de perda." e o link "Aviso de
+      risco", que abre o texto inteiro numa folha. No computador o bloco
+      inteiro continua visível. Pedir o OK do advogado: até aqui a regra do
+      projeto era o aviso inteiro sem clique (`test/carteira-aviso-risco.test.js`).
+      Se ele não aprovar, a troca é trocar a linha por uma versão curta com
+      as quatro afirmações (educacional, ilustrativo, perda do capital,
+      passado não garante futuro), umas três linhas.
 - [ ] **Revisão jurídica** dos Termos de Uso (`web/appliquei-termos.js`) e da
       Política de Privacidade (`web/appliquei-privacidade.js`).
 
@@ -46,8 +63,9 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       `web/appliquei-privacidade.js` (os Termos leem dali). Hoje o único canal
       citado é a aba "Enviar sugestão".
 - [ ] **Webhook da Asaas**: conferir que `PAYMENT_REFUNDED`,
-      `PAYMENT_REFUND_IN_PROGRESS`, `PAYMENT_DELETED` e `SUBSCRIPTION_DELETED`
-      estão marcados (Asaas → Integrações → Webhooks).
+      `PAYMENT_REFUND_IN_PROGRESS`, `PAYMENT_REFUND_DENIED` (estorno de boleto
+      recusado), `PAYMENT_DELETED` e `SUBSCRIPTION_DELETED` estão marcados
+      (Asaas → Integrações → Webhooks).
 - [ ] **Backup do Firestore**: ativar backup diário e PITR no Google Cloud.
 - [ ] **Teto de gastos**: orçamento com alertas no Google Cloud (Firebase +
       Gemini) e, se Vercel Pro, Spend Management.
@@ -70,20 +88,67 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   na revisão jurídica: cupom não acumula, vale uma vez por conta, o desconto
   dura o número de mensalidades anunciado e depois volta ao preço cheio.
 - Plano B se o advogado exigir credenciamento para a carteira sugerida.
+- Carteira no celular numa tela (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: o `/demo` mostra a carteira com
+  **empresas de exemplo** (BEXM4, LEXM11…) em vez de tickers reais com
+  números inventados; a projeção desconta **inflação fixa de 4% ao ano**
+  para dizer o valor em dinheiro de hoje; mudar uma resposta do perfil
+  refaz a sugestão na hora (Aceito acima de 25% só vira Arrojado com o
+  objetivo Aumentar patrimônio, a mesma regra do questionário).
 - Patrimônio e Controle (07/11/2026), escolhas feitas na implementação que
   valem confirmar: o Patrimônio abre em **Líquido** quando há dívida; dívida =
   financiamentos ativos + faturas aberta/fechada não pagas (parcelas futuras
   ficam de fora); o número grande do Controle é a **sobra do mês** (a
   acumulada virou selo/linha). Proposta completa no canvas "Appliquei —
   Patrimônio e Controle".
+- Início do celular como linha do mês (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: só no celular (o computador não muda);
+  as abas Extrato e Projeção viram páginas "Lançamentos de <mês>" e
+  "Próximos meses", e o detalhe das categorias vira "Para onde foi o
+  dinheiro"; um aviso por vez na linha ("Mais N avisos" abre os outros);
+  "Posso gastar?" compara com a sobra prevista do mês em visão; o lançamento
+  escrito sem conta citada sai da conta principal, a mesma regra do bot.
+- As três páginas do Início no celular (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: "contas fixas" = conta fixa, parcela e
+  série (a regra de `lancamentoComprometido`); o "seu normal" é a média dos
+  6 meses anteriores que tiveram gasto; o limite sugerido é o fixo do mês
+  da categoria + o normal do dia a dia, arredondado para cima de 10 em 10, e
+  vale para todo mês (não só o atual). Em Próximos meses, o dia a dia conta
+  pelo normal com chave para desligar; a sobra é a de cada mês, sem somar a
+  do mês anterior; o "Passado" sai no celular (cada mês passado se vê pelo
+  seletor de mês; "4 anos" voltou para não ficar só no computador); mês sem
+  nada lançado no fim da janela sai da conta, com aviso e "Lançar entrada
+  fixa"; sem nada lançado depois do mês atual, a página diz "Ainda não dá
+  para ver" e os sonhos usam a sobra dos últimos meses. Em Lançamentos, os dias depois de hoje somem da lista (estão na
+  linha do mês) e voltam durante a busca; fatura com mais de 5 compras
+  mostra 4 e "Mais N compras"; "Não uso mais" numa assinatura só a tira do
+  aviso (o app não cancela).
+- Meu patrimônio no celular numa tela só (13/12/2026), escolhas feitas na
+  implementação que valem confirmar: a reserva conta, por padrão, o saldo em
+  conta e a classe Reserva de Emergência; Renda Fixa, Ações e FIIs e
+  Previdência entram se o usuário marcar (a escolha fica no aparelho e vale
+  também no computador, em "O que conta como reserva?"). Sem o seletor
+  Líquido/Bruto no celular: a frase mostra os dois. "Lançar como conta fixa"
+  cria uma despesa fixa por parcela que falta, do mês que vem até a última,
+  no dia e na conta escolhidos, com Desfazer. "E daqui a um ano?" mostra só
+  sobra, guardado e dívida, sem rendimento nem patrimônio futuro. A queda de
+  dezembro no gráfico (−R$ 5.759 no demo) não é erro: o último ponto é hoje,
+  dia 13, com aluguel, mercado e fatura pagos e o salário (dias 15 e 30) por
+  entrar; a folha "Por que mudou?" agora diz isso.
 - Vercel: fica no Hobby, um ambiente só, por enquanto (26/10/2026). Revisitar
   quando a receita justificar: os termos do Hobby são para uso não comercial,
   e o Pro tira o teto de 12 funções e dá o Spend Management.
 
 ## Código ainda não feito
 
-- [ ] **Botão de reembolso no prazo de arrependimento** (7 dias, CDC art. 49).
-      Hoje o reembolso é manual, por pedido; os Termos já preveem.
+- [ ] **Estorno feito à mão no painel da Asaas não revoga a janela paga**
+      (achado em 14/12/2026, já era assim antes do botão). O acesso cai
+      porque o último pagamento fica `REFUNDED`, mas `paidUntil` continua
+      inteiro: se depois chegar outro aviso (fatura projetada apagada ou
+      criada), o status muda e a janela libera a conta de novo. O estorno
+      pelo botão do app já revoga a janela. Corrigir no webhook
+      `PAYMENT_REFUNDED` (encolher `paidUntil` quando o estorno não veio do
+      app) ou orientar o suporte a só devolver pelo app.
 - [ ] **Limite de requisições em `/api/market`** (opcional, risco baixo:
       exige login e usa cache).
 - [ ] **Patrimônio e Controle — o que o canvas propõe e ainda não entrou**
@@ -104,6 +169,92 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 14/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — **Desistência em 7
+  dias pelo app** (CDC art. 49), no lugar do reembolso manual. Em Minha
+  assinatura aparece "Desistir e receber de volta" até as 23:59 (Brasília)
+  do 7º dia depois do primeiro pagamento, com o valor e como o dinheiro
+  volta (cartão: estorno na fatura; Pix: na conta; boleto: link da Asaas
+  para informar a conta). Ao confirmar: a assinatura para na Asaas, cada
+  pagamento é estornado pelo valor integral (inclusive a renovação
+  antecipada), a janela paga é revogada, o cashback que o pagamento gerou
+  para quem indicou cai na hora e o Applicash que o usuário tinha usado
+  volta ao saldo. Quem pagou durante a avaliação grátis volta a ela pelos
+  dias que faltavam. Se a Asaas recusar o estorno, nada se perde: o pedido
+  fica registrado e "Tentar de novo" vale mesmo depois do prazo. Avisos
+  atrasados de um pagamento já devolvido não liberam mais a conta. Um toque
+  duplo devolve uma vez só. Sem endpoint novo (`/api/billing/cancel` com
+  `op: 'arrependimento'`). Corrigido junto: depois de cancelar, Minha
+  assinatura ainda mostrava "Renovação automática" e a próxima cobrança.
+  Termos de Uso v2026-12-14 apontam para o botão (todos aceitam de novo).
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Carteira sugerida
+  no celular numa tela só, sem rolar: "Onde colocar os R$ X de dezembro?"
+  respondido em uma frase (o dinheiro retido por falta de indicadores fica
+  fora dela e aparece num aviso com "Tentar de novo"), Hoje × Alvo em duas
+  barras, as classes com o que recebem, quanto já foi registrado no mês e
+  três perguntas: **Por que esses ativos?** (lentes e pesos dos pilares),
+  **Como teria ido?** (a simulação do computador, inteira) e **De onde vêm
+  os dados?** (cobertura por classe e a procedência). Cada classe e cada
+  ativo abrem numa folha (o que é a classe, os ativos com nota, Registrar
+  compra, Trocar e Desfazer a troca, o cartão do ranking aberto). O chip
+  do perfil abre "Seu perfil e o aporte": cada resposta muda sozinha, o
+  aporte em valores prontos ou Outro, a divisão e Personalizar com − e +.
+  Projeção longa também em dinheiro de hoje. `/demo` com carteira de
+  exemplo. A paridade (`e2e/_paridade.js`) agora responde o questionário e
+  compara a carteira pronta, não só o questionário.
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Meu patrimônio no
+  celular numa tela só, sem rolar: "Seu patrimônio é de R$ X. São R$ bruto
+  menos R$ dívidas", a variação com "Por que mudou?", o gráfico pequeno, a
+  barra e os quadrinhos Em conta / Investido / Bens (cada um abre o detalhe
+  numa folha, com Transferir, nova conta, novo bem, carteiras e proventos), e
+  três perguntas: **O que você deve?** (dívidas, "E se eu adiantar?" com
+  Registrar e aviso quando a parcela do financiamento não está nos
+  lançamentos, com "Lançar como conta fixa"), **Aguenta um imprevisto?**
+  (meses de reserva, o que conta como reserva e "Guardar como sonho") e
+  **E daqui a um ano?** (sobra, guardado e a dívida que cai). Em
+  Lançamentos, "A conta do mês" (o que entrou menos contas fixas, dia a
+  dia, cartão, investimentos e sonhos, com fixo/variável como filtro) e o
+  link Lançamentos no topo do Início. Corrigido: o cadastro e o aporte de
+  sonho abertos fora de Meus sonhos (do Início ou do Patrimônio) ficavam
+  invisíveis.
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — As três páginas do
+  Início no celular (`web/appliquei-inicio-paginas.js`), cada uma respondendo
+  uma pergunta. **Para onde foi o dinheiro**: "de cada R$ 100 que entraram"
+  em contas fixas, dia a dia, guardou e sobrou; o dia a dia por categoria
+  contra o seu normal, com "Usar o normal como limite" (todas de uma vez,
+  mostrando como fecha o mês que vem e onde cortar); a folha de cada
+  categoria com 7 meses, o que pesou e o limite; onde mais gastou pelo nome;
+  e "Todo mês, antes de gastar" com a assinatura que não está como fixa
+  (Virar conta fixa / Não uso mais). **Próximos meses**: "Vai faltar
+  dinheiro?", a sobra de cada mês num gráfico só com o que muda numerado,
+  a conta de cada mês num toque, "Quando dá?" para uma compra (juntando ou
+  em 10x, com simulação no gráfico e "Criar como sonho") e os sonhos nesse
+  ritmo. **Lançamentos**: Entra / Sai / Guarda como filtros, "Para arrumar"
+  (sem categoria com sugestão, possível repetido) e "Buscar ou lançar" na
+  barra de baixo ("mercado" busca; "mercado 52,90" mostra o que vai lançar e
+  quanto foi nos outros meses). Paridade com o computador (trava
+  `e2e/paridade-mobile.spec.js`): "E se…?" (simular compra ou entrada) na
+  conta de cada mês, "Lançar entrada fixa" quando a renda para, "Ver todos
+  os limites e a soma" (montar o plano), o saldo trazido com "Ajustar" em
+  Como o mês deve fechar, e a gaveta Filtros com os seis tipos do extrato
+  (Cartão, Investimentos e Sonhos sozinhos viram etiqueta removível).
+
+- 13/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — Início do celular
+  numa linha do mês (`web/appliquei-inicio-linha.js`): o que já passou
+  recolhido, "Você está aqui" no dia de hoje com o saldo das contas e o
+  Conferir, as contas dia a dia agrupadas por semana com Pagar e "Pagar as N"
+  na semana atual, a fatura do cartão no dia em que fecha, "onde aplicar" no
+  aporte e o fim do mês com a sobra prevista. No topo, "Posso gastar?" (cabe,
+  quanto cabe, ou passar para o cartão). Embaixo, lançar escrevendo como no
+  Telegram ("ifood 45 ontem"), com o que muda antes de confirmar e Desfazer
+  (o intérprete do bot passou para `web/appliquei-parser-lancamento.js` e o
+  servidor usa o mesmo arquivo). Os avisos do "O que notamos" viram placas
+  com o botão que resolve (limite sugerido, virar conta fixa, foi exceção).
+  "Como o mês deve fechar" junta a sobra contra a média, as categorias que
+  mudaram, o que os sonhos pedem e o que fazer com a sobra no dia 31.
 
 - 15/11/2026 · branch `claude/youthful-planck-30bkak` — Cupons promocionais
   com e sem prazo (admin → Cupons): desconto por N mensalidades ou para

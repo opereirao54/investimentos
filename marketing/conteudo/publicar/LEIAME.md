@@ -549,3 +549,34 @@ Conteúdo educacional, sem recomendação. Valores da TV de exemplo, loja fictí
 
 A 1ª linha da legenda é sempre o gancho do vídeo (é o que a pessoa lê e é por
 onde o painel reconhece o Reel); a assinatura vem depois.
+
+---
+
+## SEGUNDA 30/11 · Faltam 33 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "Como dividir o salário: 50-30-20" · `11-30-11-regra-50-30-20.mp4` e `-capa.png`. Textos das três redes em `../alcance/regra-50-30-20/pacote.md`.
+
+---
+
+## QUARTA 02/12 · Faltam 31 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "O novo app da Caixa acha dinheiro esquecido?" · `12-02-12-news-dinheiro-esquecido.mp4` e `-capa.png`. Textos das três redes em `../alcance/dinheiro-esquecido/pacote.md`. Antes de postar: abrir `valoresareceber.bcb.gov.br` e conferir.
+
+---
+
+## SEXTA 04/12 · Faltam 29 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "Janeiro chega com 3 contas de uma vez" (IPVA, IPTU e escola) · `13-04-12-contas-de-janeiro.mp4` e `-capa.png`. Textos das três redes em `../alcance/contas-janeiro/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de IPVA, IPTU e 13º só se confirma no ouvido).
+
+---
+
+## TERÇA 08/12 · Faltam 25 dias
+
+**19h · REEL** (Instagram, TikTok e YouTube Shorts) · "IPVA à vista ou em 3 vezes?" (a diferença de R$ 72 no exemplo; sem Beto e Lia; adiado de 07/12, que não foi ao ar) · `14-08-12-ipva-vista-ou-parcelado.mp4` e `-capa.png`. Textos das três redes em `../alcance/ipva-vista-parcelado/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de "IPVA" e "Selic" só se confirma no ouvido; a tela da Selic mostra 13,75% a.a. em 08/12). Quarta 09/12, depois do Copom (~18h30): se a Selic mudar, comentar a atualização (texto no pacote).
+
+---
+
+## SEXTA 11/12 · Faltam 22 dias
+
+**19h EM PONTO · REEL** (Instagram, TikTok e YouTube Shorts) · "R$ 100 de 2016 hoje valem só R$ 62" (poder de compra pelo IPCA; sem Beto e Lia; tema escolhido pelo fundador em 11/12) · `15-11-12-inflacao-100-de-2016.mp4` e `-capa.png`. Textos das três redes em `../alcance/inflacao-100-de-2016/pacote.md`. Antes de postar: assistir ao vídeo inteiro com som (a pronúncia de "IPCA" só se confirma no ouvido) e conferir na Calculadora do Cidadão do Banco Central (IPCA, 12/2016 a 11/2026, R$ 100) que dá cerca de R$ 162. Atenção ao horário: os Reels de 30/11, 02/12 e 09/12 saíram às 18h30 e o de 28/11, às 11h06; o combinado é 19h.
+

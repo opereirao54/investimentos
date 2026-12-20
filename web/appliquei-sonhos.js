@@ -1408,6 +1408,16 @@ function resetarPassosSonho() {
   if (typeof mobSonhoIrPasso === 'function') mobSonhoIrPasso(1);
 }
 
+// Os dois formulários de sonho moram na aba Sonhos, mas também abrem do
+// Início ("Guardar" no sonho) e do Patrimônio ("Guardar como sonho"). Dentro
+// de uma aba escondida eles não aparecem (display:none no pai): na primeira
+// vez que abrem, vão para o <body>, por cima de qualquer aba.
+function _sonhoModalNoBody(id) {
+  const m = document.getElementById(id);
+  if (m && m.parentElement !== document.body) document.body.appendChild(m);
+  return m;
+}
+
 function abrirCadastroSonho() {
   sonhoEditandoId = null;
   resetarPassosSonho();
@@ -1431,7 +1441,7 @@ function abrirCadastroSonho() {
   document.getElementById('sonhoEsforco').value = 'medio';
   selecionarEsforcoSonho('medio');
   if (typeof mobSonhoIrPasso === 'function') mobSonhoIrPasso(1);
-  document.getElementById('modalSonho').style.display = 'flex';
+  _sonhoModalNoBody('modalSonho').style.display = 'flex';
 }
 
 function fecharModalSonho() {
@@ -1833,7 +1843,7 @@ function editarSonho(id) {
   selecionarEsforcoSonho(s.esforco || 'medio');
   // Os atalhos do celular (categoria, prazo) leem os campos já preenchidos.
   if (typeof mobSonhoIrPasso === 'function') mobSonhoIrPasso(1);
-  document.getElementById('modalSonho').style.display = 'flex';
+  _sonhoModalNoBody('modalSonho').style.display = 'flex';
 }
 
 function excluirSonho(id) {
@@ -2355,7 +2365,7 @@ function abrirAporteSonho(id) {
   document.getElementById('aportesonhoId').value = id;
   document.getElementById('aportesonhoValor').value = '';
   document.getElementById('aportesonhoData').value = new Date().toISOString().slice(0, 10);
-  document.getElementById('modalAporteSonho').style.display = 'flex';
+  _sonhoModalNoBody('modalAporteSonho').style.display = 'flex';
 }
 function fecharModalAporteSonho() {
   document.getElementById('modalAporteSonho').style.display = 'none';

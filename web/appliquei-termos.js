@@ -19,8 +19,12 @@
 //
 // 2026-10-26: saiu a seção do Applicash — o programa está fora do ar até nova
 // decisão. Religou? Volte a seção (git log deste arquivo) e suba a versão.
+//
+// 2026-12-14: o arrependimento (7 dias) passou a ser pedido pelo botão
+// Desistir no app (api/_lib/arrependimento.js), não mais por mensagem. Mudou
+// a regra lá (prazo, o que volta, como volta), mude aqui e suba a versão.
 
-var TERMOS_VERSAO = '2026-10-26';
+var TERMOS_VERSAO = '2026-12-14';
 
 function _termosEsc(s) {
   return String(s == null ? '' : s)
@@ -86,9 +90,10 @@ function termosTextoHtml() {
     '<h4>4. Cancelamento e direito de arrependimento</h4>' +
     '<ul>' +
     '<li>Você pode cancelar a assinatura a qualquer momento, sem multa e sem fidelidade, na tela de assinatura do app. O acesso continua até o fim do período já pago, e não há cobrança seguinte.</li>' +
-    '<li><strong>Arrependimento (Código de Defesa do Consumidor, art. 49):</strong> você pode desistir da contratação em até 7 dias a partir do primeiro pagamento e receber de volta o valor integral. Basta pedir ' +
+    '<li><strong>Arrependimento (Código de Defesa do Consumidor, art. 49):</strong> você pode desistir da contratação em até 7 dias a partir do primeiro pagamento (até as 23h59, horário de Brasília, do 7º dia) e receber de volta o valor integral do que pagou. Basta tocar em <strong>Desistir</strong> na tela de assinatura do app; se não conseguir, peça ' +
     p.contato +
-    '. O estorno é feito pelo mesmo meio de pagamento.</li>' +
+    '. A assinatura é encerrada e o acesso pago termina na hora; se você ainda estiver na avaliação gratuita, os dias que faltavam dela continuam valendo.</li>' +
+    '<li><strong>Como o dinheiro volta:</strong> o estorno é feito pelo mesmo meio de pagamento. No cartão, aparece como crédito na fatura; no PIX, volta para a conta que pagou; no boleto, você informa a conta bancária num link do Asaas para receber. Se você pediu dentro do prazo e o estorno não foi concluído, pode tentar de novo pelo app mesmo depois dele.</li>' +
     '<li>Fora do prazo de arrependimento, o cancelamento não gera devolução proporcional do período em curso, que continua disponível até o fim.</li>' +
     '</ul>' +
     '<h4>5. Programa de testadores (versão beta)</h4>' +

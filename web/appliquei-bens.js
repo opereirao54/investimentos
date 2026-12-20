@@ -529,6 +529,26 @@ function finSimularAmortizacao(fin, valorExtra) {
   };
 }
 
+// Quanto ainda se deve depois de pagar `k` parcelas normais (sem antecipar),
+// pela taxa em uso. Price: o saldo capitalizado menos as parcelas pagas
+// capitalizadas; SAC: a amortização é a mesma todo mês.
+function finSaldoDepois(fin, k) {
+  fin = fin || {};
+  var sd = Number(fin.saldoDevedor) || 0;
+  var n = Math.max(0, Math.round(Number(fin.parcelasRestantes) || 0));
+  var m = Math.max(0, Math.round(Number(k) || 0));
+  if (sd <= 0 || n <= 0) return 0;
+  if (m >= n) return 0;
+  if (m === 0) return sd;
+  var sistema = fin.sistema === 'price' ? 'price' : 'sac';
+  if (sistema === 'sac') return Math.max(0, sd - (sd / n) * m);
+  var i = finResolverTaxa(fin).taxaMensal || 0;
+  if (i <= 0) return Math.max(0, sd - (sd / n) * m);
+  var pmt = finParcelaPrice(sd, i, n);
+  var f = Math.pow(1 + i, m);
+  return Math.max(0, sd * f - (pmt * (f - 1)) / i);
+}
+
 // Soma das dívidas de todos os bens ativos. Os KPIs de patrimônio seguem com o
 // valor CHEIO dos bens (decisão de produto); esta soma alimenta o indicador
 // separado de dívida.
@@ -2280,6 +2300,108 @@ function bemAcharParcelasControle(b, parcelaRef, hoje) {
   return null;
 }
 
+/** A parcela que o contrato cobra hoje (a informada ou a que a taxa produz). */
+function bemParcelaDoContrato(fin) {
+  fin = fin || {};
+  var informada = Number(fin.valorParcela) || 0;
+  if (informada > 0) return informada;
+  var n = Math.max(0, Math.round(Number(fin.parcelasRestantes) || 0));
+  return finParcelaEsperada(
+    fin.sistema === 'price' ? 'price' : 'sac',
+    Number(fin.saldoDevedor) || 0,
+    finResolverTaxa(fin).taxaMensal || 0,
+    n
+  );
+}
+
+/**
+ * Financiamento cuja parcela não está nos lançamentos: sem ela, Próximos
+ * meses mostra sobra a mais. Devolve { parcela, parcelas } ou null (quitado,
+ * sem prazo, ou a série foi achada).
+ */
+function bemParcelaFora(b, hoje) {
+  var fin = b && b.financiamento;
+  if (!fin || !fin.ativo || !(Number(fin.saldoDevedor) > 0)) return null;
+  var n = Math.max(0, Math.round(Number(fin.parcelasRestantes) || 0));
+  var parcela = Math.round(bemParcelaDoContrato(fin) * 100) / 100;
+  if (!n || !(parcela > 0)) return null;
+  if (bemAcharParcelasControle(b, parcela, hoje)) return null;
+  return { parcela: parcela, parcelas: n };
+}
+
+/**
+ * "Lançar como conta fixa": as parcelas que faltam viram uma despesa fixa,
+ * uma por mês a partir do mês que vem (a mesma conta de bemQuitacao), com o
+ * dia de vencimento e a conta escolhidos. Usa a regra do formulário
+ * (criarLancamentos) e corta a série no número de parcelas — a despesa fixa
+ * comum vai 60 meses à frente. Devolve { grupoId, ids } ou null.
+ */
+function bemLancarParcelas(id, opcoes, hoje) {
+  var b = obterBem(id);
+  var fora = bemParcelaFora(b, hoje);
+  if (!fora || typeof criarLancamentos !== 'function' || typeof transacoes === 'undefined')
+    return null;
+  var o = opcoes || {};
+  var h = hoje || new Date();
+  var ini = new Date(h.getFullYear(), h.getMonth() + 1, 1);
+  var ultimoDia = new Date(ini.getFullYear(), ini.getMonth() + 1, 0).getDate();
+  var dia = Math.min(ultimoDia, Math.max(1, Math.round(Number(o.dia) || 10)));
+  var venc =
+    ini.getFullYear() +
+    '-' +
+    String(ini.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(dia).padStart(2, '0');
+  var conta = o.contaId && typeof obterConta === 'function' ? obterConta(o.contaId) : null;
+  var novos = criarLancamentos({
+    descricao: 'Parcela · ' + (b.nome || 'financiamento'),
+    valor: fora.parcela,
+    categoria: 'despesa_fixa',
+    fixo: true,
+    parcelas: 1,
+    banco: conta ? conta.nome : o.banco || '',
+    contaId: conta ? conta.id : undefined,
+    obs: 'Financiamento de ' + (b.nome || 'bem'),
+    dataVencimento: venc,
+    mesBase: ini.getMonth(),
+    anoBase: ini.getFullYear(),
+    idBase: 'finparc_' + b.id + '_' + h.getTime() + '_',
+    agora: h,
+  }).slice(0, fora.parcelas);
+  if (!novos.length) return null;
+  novos.forEach(function (t) {
+    transacoes.push(t);
+  });
+  if (typeof salvarTransacoes === 'function') salvarTransacoes();
+  b.financiamento.parcelasGrupoId = novos[0].groupId;
+  salvarBens();
+  return {
+    grupoId: novos[0].groupId,
+    ids: novos.map(function (t) {
+      return t.id;
+    }),
+  };
+}
+
+/** Desfaz bemLancarParcelas: tira as parcelas ainda não pagas da série. */
+function bemDesfazerLancarParcelas(id, grupoId) {
+  if (!grupoId || typeof transacoes === 'undefined') return false;
+  var mudou = false;
+  for (var k = transacoes.length - 1; k >= 0; k--) {
+    if (transacoes[k].groupId === grupoId && !transacoes[k].pago) {
+      transacoes.splice(k, 1);
+      mudou = true;
+    }
+  }
+  if (mudou && typeof salvarTransacoes === 'function') salvarTransacoes();
+  var b = obterBem(id);
+  if (b && b.financiamento && b.financiamento.parcelasGrupoId === grupoId) {
+    delete b.financiamento.parcelasGrupoId;
+    salvarBens();
+  }
+  return mudou;
+}
+
 /**
  * Ajusta a série no Controle depois da antecipação. Devolve o que mudou
  * ({ grupoId, removidos: [transação], valores: [{ id, valor }] }) para o
@@ -2418,11 +2540,22 @@ function bemPainelRegistrar() {
   if (!b || !(bemPainel.extra > 0)) return;
   var r = bemRegistrarAntecipacao(id, bemPainel.extra, bemPainel.modo, bemPainel.contaId);
   if (!r) return mostrarToast('Não deu para registrar a antecipação.', 'erro');
-  var fmt = _fmtDinheiroFin();
   bemPainel.extra = 0;
+  bemAntecipacaoRegistrada(id, r, function () {
+    if (bemPainel.id === id) bemPainelDesenhar();
+  });
+}
+
+/**
+ * Depois de registrar uma antecipação (no painel do bem ou na folha "E se eu
+ * adiantar?" do celular): redesenha as telas e avisa o que mudou no Controle,
+ * com Desfazer. `redesenhar` (opcional) repinta quem chamou.
+ */
+function bemAntecipacaoRegistrada(id, r, redesenhar) {
+  var fmt = _fmtDinheiroFin();
   if (typeof renderMeuPatrimonio === 'function') renderMeuPatrimonio(true);
   else if (typeof renderMeusBens === 'function') renderMeusBens();
-  bemPainelDesenhar();
+  if (redesenhar) redesenhar();
   var ctl = r.registro.controle || {};
   var nRem = (ctl.removidos || []).length;
   var nVal = (ctl.valores || []).length;
@@ -2449,7 +2582,7 @@ function bemPainelRegistrar() {
     if (!bemDesfazerAntecipacao(id, regId)) return;
     if (typeof renderMeuPatrimonio === 'function') renderMeuPatrimonio(true);
     if (typeof atualizarTelaControle === 'function') atualizarTelaControle();
-    if (bemPainel.id === id) bemPainelDesenhar();
+    if (redesenhar) redesenhar();
     mostrarToast('Antecipação desfeita.', 'sucesso');
   };
   if (typeof atualizarTelaControle === 'function') atualizarTelaControle();
