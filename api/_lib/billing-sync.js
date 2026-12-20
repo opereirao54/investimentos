@@ -1,4 +1,5 @@
-const { db, fieldValue } = require('./firebase-admin');
+const { db, fieldValue, timestamp } = require('./firebase-admin');
+const { nextPaidUntilMs, paidUntilMs, toMillis, PAID_PERIOD_MS } = require('./access');
 const asaas = require('./asaas');
 
 const PAID_STATUSES = new Set(['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH']);
@@ -270,9 +271,38 @@ async function syncBillingFromAsaas(billingRef, billing) {
   };
   // Início do prazo de arrependimento (ver api/_lib/arrependimento.js).
   if (!billing.firstPaidAt) update.firstPaidAt = fieldValue().serverTimestamp();
+
+  // Conta os dias desta cobrança AQUI, do mesmo jeito que o webhook, e marca
+  // na própria cobrança. Antes a sincronização só gravava lastPaidAt (janela
+  // = lastPaidAt + 30) e, quando o aviso da Asaas chegava, ele somava outro
+  // ciclo: um pagamento valia 60 dias (achado pela caça de pagamentos).
+  const userRef = billingRef.parent.parent;
+  const marcas = {};
+  let jaSomada = false;
+  if (userRef) {
+    try {
+      const antes = await userRef.collection('payments').doc(paid.id).get();
+      jaSomada = !!(antes.exists && antes.data().janelaSomadaEmMs);
+    } catch (e) {
+      console.warn('[billing-sync] payment doc read failed', e.message || e);
+      jaSomada = true; // na dúvida, não soma: o webhook conta quando chegar
+    }
+  }
+  if (!jaSomada && billing.paidUntilFromPaymentId !== paid.id) {
+    const agora = Date.now();
+    const nova = nextPaidUntilMs(billing, agora);
+    update.paidUntil = timestamp().fromMillis(nova);
+    update.paidUntilFromPaymentId = paid.id;
+    marcas.janelaSomadaEmMs = agora;
+    marcas.diasNaoPagosMs = Math.max(
+      0,
+      nova - PAID_PERIOD_MS - Math.max(agora, paidUntilMs(billing) || 0)
+    );
+    const fimTrialAntes = toMillis(billing.trialEndsAt);
+    if (fimTrialAntes) marcas.fimAvaliacaoAntesMs = fimTrialAntes;
+  }
   await billingRef.set(update, { merge: true });
 
-  const userRef = billingRef.parent.parent;
   if (userRef) {
     try {
       await userRef
@@ -293,6 +323,7 @@ async function syncBillingFromAsaas(billingRef, billing) {
             subscriptionId: paid.subscription || billing.subscriptionId,
             event: 'SYNC_' + paid.status,
             receivedAt: fieldValue().serverTimestamp(),
+            ...marcas,
           },
           { merge: true }
         );

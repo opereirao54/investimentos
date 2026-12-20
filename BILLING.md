@@ -54,7 +54,11 @@ Consequências que o desenho garante:
   o fim do trial (`/subscribe` usa `max(amanhã, trialEndsAt, paidUntil)`), e o
   saldo de trial entra no ciclo pago.
 - **Um pagamento estende uma vez.** O Asaas emite `CONFIRMED` **e** `RECEIVED`
-  para a mesma cobrança; `paidUntilFromPaymentId` impede a dupla contagem.
+  para a mesma cobrança; `paidUntilFromPaymentId` e a marca
+  `janelaSomadaEmMs` na própria cobrança impedem a dupla contagem. A
+  sincronização da tela (`billing-sync`, quando acha um cartão capturado
+  antes do aviso) conta a cobrança do mesmo jeito e grava a mesma marca —
+  antes ela só gravava `lastPaidAt` e o aviso somava outro ciclo em cima.
 - **Contas antigas continuam válidas.** Sem `paidUntil` gravado, `paidUntilMs()`
   cai em `lastPaidAt + 30d`. Não remover esse fallback.
 
@@ -112,8 +116,13 @@ pedido já feito); a tela só desenha isso.
   novo". Um aviso de pagamento confirmado que chega depois, de uma cobrança já
   devolvida pelo app, é ignorado (não soma janela, crédito nem ciclo de cupom).
 - **Chave da API** precisa da permissão `PAYMENT_REFUND:WRITE`.
-- **Lacuna conhecida**: estorno feito à mão no painel da Asaas não revoga
-  `paidUntil` (ver `docs/PENDENCIAS-LANCAMENTO.md`). Prefira devolver pelo app.
+- **Estorno feito à mão no painel da Asaas** (fora do botão): o webhook
+  `PAYMENT_REFUNDED`/`PAYMENT_REFUND_IN_PROGRESS` tira da janela o ciclo
+  daquela cobrança e os dias grátis que entraram junto
+  (`payments/{id}.diasNaoPagosMs`), uma vez só (`janelaRevogadaEmMs` na
+  cobrança; `billing.janelaRevogada` guarda a última). Um aviso de pago
+  atrasado dessa cobrança é ignorado. Chargeback ainda não revoga a janela
+  (ver `docs/PENDENCIAS-LANCAMENTO.md`).
 
 Testes: `test/pagamentos-arrependimento.test.js` (servidor, 15 cenários) e
 `test/arrependimento-tela.test.js` (o que a tela mostra). Na caça de furos,

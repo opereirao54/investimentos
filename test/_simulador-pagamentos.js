@@ -311,7 +311,21 @@ function verificar(mundo, opts = {}) {
       agora != null &&
       agora <= reemb.concluidoEmMs
     );
-    if (antes != null && agora != null && agora < antes && !revogadaNaDesistencia) {
+    // E o estorno feito à mão no painel da Asaas: tira os dias daquela
+    // cobrança (api/billing/webhook.js, billing.janelaRevogada).
+    const revogadaNoEstorno = !!(
+      b.janelaRevogada &&
+      agora != null &&
+      agora === b.janelaRevogada.paraMs &&
+      (antes == null || antes <= b.janelaRevogada.deMs)
+    );
+    if (
+      antes != null &&
+      agora != null &&
+      agora < antes &&
+      !revogadaNaDesistencia &&
+      !revogadaNoEstorno
+    ) {
       falhas.push(
         rotulo +
           ' PAG01 paidUntil ANDOU PARA TRÁS: ' +
@@ -455,6 +469,37 @@ function verificar(mundo, opts = {}) {
       falhas.push(
         rotulo + ' PAG11 desistiu e recebeu de volta, mas segue ativo (' + accDesist.reason + ')'
       );
+    }
+
+    // PAG13 — todo o dinheiro voltou: nenhuma cobrança segue paga no Asaas
+    // e pelo menos uma foi devolvida (pelo app ou à mão, no painel). Sem
+    // pagamento por trás, não há acesso pago — só a avaliação grátis ou a
+    // cortesia do admin. O defeito: o estorno à mão parava a assinatura, a
+    // Asaas avisava as faturas projetadas apagadas e a janela, intacta,
+    // liberava de novo a conta.
+    {
+      const minhas = cobrancas(uid);
+      const devolveu = minhas.some((p) =>
+        ['REFUNDED', 'REFUND_IN_PROGRESS', 'REFUND_REQUESTED'].includes(p.status)
+      );
+      const algumaPaga = minhas.some((p) =>
+        ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'].includes(p.status)
+      );
+      // Chargeback fica de fora DE PROPÓSITO: a janela que ele deixa é outra
+      // lacuna, conhecida (docs/PENDENCIAS-LANCAMENTO.md). Revogá-la exige
+      // saber como a Asaas avisa a contestação revertida.
+      const contestou = minhas.some((p) => String(p.status).startsWith('CHARGEBACK'));
+      if (
+        devolveu &&
+        !algumaPaga &&
+        !contestou &&
+        accDesist.status === 'active' &&
+        accDesist.reason !== 'courtesy'
+      ) {
+        falhas.push(
+          rotulo + ' PAG13 todo o dinheiro voltou, mas segue ativo (' + accDesist.reason + ')'
+        );
+      }
     }
 
     // PAG12 — o pedido diz que o dinheiro voltou; o Asaas tem de concordar.

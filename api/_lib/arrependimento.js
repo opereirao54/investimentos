@@ -395,4 +395,5 @@ module.exports = {
   estornarUm,
   lerPagamentos,
   pedir,
+  fimAvaliacaoMs,
 };

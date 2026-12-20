@@ -127,19 +127,20 @@ O cruzamento que quase ninguém testa e onde os defeitos moram:
 
 Cada um é um erro que já aconteceu neste código, não uma hipótese.
 
-| Sinal      | O que significa                                                                      |
-| ---------- | ------------------------------------------------------------------------------------ |
-| `PAG01`    | `paidUntil` andou para trás — alguém perdeu dias comprados                           |
-| `PAG02`    | cobrança vencendo antes do fim do trial — cobrou por dia que já era dele             |
-| `PAG03/04` | o saldo Applicash desgarrou da soma dos documentos de crédito                        |
-| `PAG05`    | crédito marcado como gasto sem ter abatido fatura nenhuma                            |
-| `PAG06`    | cobrança negativa, acima do preço de tabela, ou abaixo do piso do gateway            |
-| `PAG07`    | assinatura recorrente e avulso vivos ao mesmo tempo — cobrança dupla                 |
-| `PAG08`    | acesso liberado sem janela paga, assinatura ou cortesia do admin por trás            |
-| `PAG09`    | o indicado pagou e o indicador não recebeu nada                                      |
-| `PAG10`    | INACTIVE aqui mas a assinatura segue ativa no Asaas — cobra sem acesso               |
-| `PAG11`    | desistência feita e a conta segue ativa sem cortesia, janela ou assinatura nova      |
-| `PAG12`    | item dado como devolvido com a cobrança ainda paga no Asaas, ou estornada duas vezes |
+| Sinal      | O que significa                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| `PAG01`    | `paidUntil` andou para trás — alguém perdeu dias comprados                                       |
+| `PAG02`    | cobrança vencendo antes do fim do trial — cobrou por dia que já era dele                         |
+| `PAG03/04` | o saldo Applicash desgarrou da soma dos documentos de crédito                                    |
+| `PAG05`    | crédito marcado como gasto sem ter abatido fatura nenhuma                                        |
+| `PAG06`    | cobrança negativa, acima do preço de tabela, ou abaixo do piso do gateway                        |
+| `PAG07`    | assinatura recorrente e avulso vivos ao mesmo tempo — cobrança dupla                             |
+| `PAG08`    | acesso liberado sem janela paga, assinatura ou cortesia do admin por trás                        |
+| `PAG09`    | o indicado pagou e o indicador não recebeu nada                                                  |
+| `PAG10`    | INACTIVE aqui mas a assinatura segue ativa no Asaas — cobra sem acesso                           |
+| `PAG11`    | desistência feita e a conta segue ativa sem cortesia, janela ou assinatura nova                  |
+| `PAG12`    | item dado como devolvido com a cobrança ainda paga no Asaas, ou estornada duas vezes             |
+| `PAG13`    | todo o dinheiro voltou (nenhuma cobrança paga, alguma devolvida) e a conta segue com acesso pago |
 
 `PAG03` é o mais traiçoeiro. O saldo é derivado dos **documentos** de crédito
 (`computeCreditTotals`), mas `stats.*` são contadores acumulados por seis
@@ -298,7 +299,7 @@ conta), convite (reusado, cancelado, junto com cupom), assinar (duplo clique,
 CPF de outro, avulso/recorrente, cartão/boleto), Asaas (paga, vence, estorna,
 chargeback, apaga fatura, repete webhook, encerra assinatura), webhook
 forjado, superpoderes do admin e o relógio. Depois de **cada** ação valem
-PAG01–PAG12 (`verificar`), CUP01–CUP10 (cupom e fraude) e "nenhum 5xx".
+PAG01–PAG13 (`verificar`), CUP01–CUP10 (cupom e fraude) e "nenhum 5xx".
 
 Oito defeitos reais saíram dela na primeira rodada (lista em
 `test/simulacao-pagamentos.test.js`, cada um com trava). Ao achar um novo:

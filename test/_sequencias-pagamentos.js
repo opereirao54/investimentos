@@ -381,6 +381,23 @@ const ACOES = [
     m.resposta = res;
     return 'Asaas apaga a fatura em aberto ' + p.id + ' de ' + uid;
   },
+  // A Asaas avisa, uma a uma, as faturas que apagou ao encerrar uma
+  // assinatura (o mock as marca DELETED sem avisar). Sem este aviso a caça
+  // nunca via o PAYMENT_DELETED que trocava o "último status" depois de um
+  // estorno e devolvia o acesso (PAG13).
+  async function asaasAvisaFaturasApagadas(m, r) {
+    const uid = escolher(
+      r,
+      contas().filter((u) =>
+        S.cobrancas(u).some((p) => p.status === 'DELETED' && !p.__apagadaAvisada)
+      )
+    );
+    if (!uid) return null;
+    const p = S.cobrancas(uid).find((x) => x.status === 'DELETED' && !x.__apagadaAvisada);
+    p.__apagadaAvisada = true;
+    m.resposta = await webhookPagamento(m, 'PAYMENT_DELETED', p, 'DELETED');
+    return 'Asaas avisa a fatura apagada ' + p.id + ' de ' + uid;
+  },
   async function asaasEncerraAssinatura(m, r) {
     const uid = escolher(
       r,

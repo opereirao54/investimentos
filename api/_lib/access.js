@@ -118,7 +118,15 @@ function computeAccess(billing, now = Date.now()) {
   const subStatus = billing.subscriptionStatus || null;
   const lastPaymentStatus = billing.lastPaymentStatus || null;
   const lastPaidAtMs = toMillis(billing.lastPaidAt);
-  const hasPaidBefore = !!lastPaidAtMs;
+  // "Já pagou antes" não conta um pagamento cujo dinheiro voltou: depois de
+  // uma desistência pelo app ou de um estorno à mão, só um pagamento NOVO
+  // (posterior ao estorno) vale. Sem isto, quem desistia e assinava de novo
+  // no PIX/boleto tinha acesso "pago" antes de pagar a fatura nova.
+  const ultimoEstornoMs = Math.max(
+    (billing.reembolso && billing.reembolso.concluidoEmMs) || 0,
+    (billing.janelaRevogada && billing.janelaRevogada.emMs) || 0
+  );
+  const hasPaidBefore = !!lastPaidAtMs && lastPaidAtMs > ultimoEstornoMs;
   const paidThroughMs = paidUntilMs(billing);
   // Janela já comprada e ainda viva. Distingue "não pagou a próxima" de
   // "não tem direito a nada": a primeira não pode revogar a segunda.

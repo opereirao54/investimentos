@@ -2,7 +2,8 @@ const { db, fieldValue, timestamp } = require('../_lib/firebase-admin');
 const { handler } = require('../_lib/handler');
 const asaas = require('../_lib/asaas');
 const { releaseAppliedCredits } = require('../_lib/billing-sync');
-const { nextPaidUntilMs } = require('../_lib/access');
+const { nextPaidUntilMs, paidUntilMs, toMillis, PAID_PERIOD_MS } = require('../_lib/access');
+const { fimAvaliacaoMs } = require('../_lib/arrependimento');
 const {
   applyPendingCreditsTo,
   pushCreditToOpenInvoice,
@@ -18,6 +19,9 @@ const PAID_EVENTS = new Set([
   'PAYMENT_RECEIVED_IN_CASH',
   'PAYMENT_APPROVED_BY_RISK_ANALYSIS',
 ]);
+const PAID_STATUSES = new Set(['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH']);
+// Eventos que dizem "o dinheiro desta cobrança está voltando".
+const REFUND_EVENTS = new Set(['PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS']);
 // O piso do gateway (MIN_PAYMENT_CENTS) e o abatimento de crédito numa
 // fatura vivem em api/_lib/credits.js, junto com a reserva.
 
@@ -278,18 +282,30 @@ module.exports = handler({
         // dias). Um aviso de pagamento atrasado na fila do Asaas não pode
         // devolver o acesso nem criar crédito para o indicador sobre um
         // dinheiro que voltou.
-        const pagoJaDevolvido =
-          PAID_EVENTS.has(event) &&
-          !!(
-            billing.reembolso &&
-            Array.isArray(billing.reembolso.itens) &&
-            billing.reembolso.itens.some(
-              (i) =>
-                i &&
-                i.id === payment.id &&
-                ['devolvido', 'em_andamento', 'aguardando_conta'].includes(i.estado)
-            )
-          );
+        const devolvidoPeloApp = !!(
+          billing.reembolso &&
+          Array.isArray(billing.reembolso.itens) &&
+          billing.reembolso.itens.some(
+            (i) =>
+              i &&
+              i.id === payment.id &&
+              ['devolvido', 'em_andamento', 'aguardando_conta'].includes(i.estado)
+          )
+        );
+        // O que já sabemos desta cobrança: se os dias dela entraram na janela
+        // e se um estorno feito à mão já os tirou (ver o bloco do estorno).
+        let pagamentoAntes = null;
+        if (payment.id && (PAID_EVENTS.has(event) || REFUND_EVENTS.has(event))) {
+          try {
+            const snap = await paymentsCol(doc).doc(payment.id).get();
+            pagamentoAntes = snap.exists ? snap.data() : null;
+          } catch (e) {
+            console.error('[webhook] payment doc read failed', e && e.message);
+          }
+        }
+        const devolvidoAMao = !!(pagamentoAntes && pagamentoAntes.janelaRevogadaEmMs);
+        const pagoJaDevolvido = PAID_EVENTS.has(event) && (devolvidoPeloApp || devolvidoAMao);
+        const paymentExtra = {};
         if (pagoJaDevolvido) {
           console.warn('[webhook] paid event for a payment already refunded by the app', event);
           delete update.lastPaymentId;
@@ -320,9 +336,40 @@ module.exports = handler({
             // de risco também caem aqui). Sem esta guarda, um único mês
             // pago esticaria a janela duas ou três vezes. O guard de
             // webhookEvents não cobre isto: são eventos distintos.
-            if (billing.paidUntilFromPaymentId !== payment.id) {
-              update.paidUntil = timestamp().fromMillis(nextPaidUntilMs(billing, Date.now()));
+            // Idempotência também pela marca na cobrança: a sincronização da
+            // tela pode tê-la contado antes, e outra cobrança ter sido somada
+            // depois (aí paidUntilFromPaymentId já aponta para a outra).
+            if (
+              billing.paidUntilFromPaymentId !== payment.id &&
+              !(pagamentoAntes && pagamentoAntes.janelaSomadaEmMs)
+            ) {
+              // A sincronização da tela (billing-sync) pode ter achado ESTA
+              // cobrança antes do aviso — cartão captura na hora — e gravado
+              // lastPaidAt sem paidUntil: a janela lastPaidAt + 30 já é dela.
+              // Somar o ciclo em cima dessa janela dava 60 dias por um
+              // pagamento (achado pela caça de pagamentos).
+              const contadaPelaSync =
+                !toMillis(billing.paidUntil) &&
+                !!(pagamentoAntes && String(pagamentoAntes.event || '').startsWith('SYNC_'));
+              const base = contadaPelaSync
+                ? Object.assign({}, billing, { lastPaidAt: null })
+                : billing;
+              const agoraPg = Date.now();
+              const novaJanela = nextPaidUntilMs(base, agoraPg);
+              update.paidUntil = timestamp().fromMillis(novaJanela);
               update.paidUntilFromPaymentId = payment.id;
+              // Marca na própria cobrança o que ela pôs na janela, para um
+              // estorno tirar exatamente isso: o ciclo pago e os dias NÃO
+              // pagos que entraram junto (resto da avaliação grátis ou da
+              // cortesia do admin, que a base de nextPaidUntilMs soma).
+              const janelaPagaAntes = paidUntilMs(base) || 0;
+              paymentExtra.janelaSomadaEmMs = agoraPg;
+              paymentExtra.diasNaoPagosMs = Math.max(
+                0,
+                novaJanela - PAID_PERIOD_MS - Math.max(agoraPg, janelaPagaAntes)
+              );
+              const fimTrialAntes = toMillis(billing.trialEndsAt);
+              if (fimTrialAntes) paymentExtra.fimAvaliacaoAntesMs = fimTrialAntes;
             }
             update.dunningRetryCount = fieldValue().delete();
             update.lastFailureReason = fieldValue().delete();
@@ -377,7 +424,13 @@ module.exports = handler({
         if (deSubAntiga && !String(event).startsWith('PAYMENT_CHARGEBACK')) {
           // Chargeback continua valendo para a conta (sinal de fraude).
           delete update.subscriptionStatus;
-          if (event === 'PAYMENT_REFUNDED' || event === 'PAYMENT_DELETED') {
+          // ...a não ser que o "último pagamento" registrado seja ESTE: aí o
+          // status "pago" que está lá é desta cobrança, e com a assinatura
+          // nova ativa ele ainda liberava a conta depois do estorno.
+          if (
+            (event === 'PAYMENT_REFUNDED' || event === 'PAYMENT_DELETED') &&
+            billing.lastPaymentId !== payment.id
+          ) {
             delete update.lastPaymentId;
             delete update.lastPaymentStatus;
           }
@@ -394,7 +447,63 @@ module.exports = handler({
         }
 
         const pid = payment.id;
-        const paymentExtra = {};
+
+        // Estorno que NÃO veio do botão Desistir: o suporte devolveu pelo
+        // painel da Asaas. O dinheiro voltou, então os dias que esta cobrança
+        // comprou saem da janela paga, uma vez só (Pix avisa "em andamento" e
+        // depois "feito"). Sem isto o acesso caía só pelo "último status" —
+        // e o próprio estorno para a assinatura, a Asaas apaga as faturas
+        // projetadas e cada PAYMENT_DELETED trocava esse status: a janela,
+        // intacta, liberava de novo quem já tinha o dinheiro de volta.
+        // O botão do app já revoga a janela (api/_lib/arrependimento.js).
+        // Os dias desta cobrança entraram na janela se o aviso de pago passou
+        // por aqui, ou se ela foi achada pela sincronização da tela
+        // (billing-sync) numa conta sem paidUntil gravado: aí a janela é
+        // lastPaidAt + 30, e foi esta cobrança que gravou lastPaidAt.
+        const pagaAntes = !!(pagamentoAntes && PAID_STATUSES.has(pagamentoAntes.status));
+        const diasForamSomados =
+          (!!pid && billing.paidUntilFromPaymentId === pid) ||
+          !!(
+            pagamentoAntes &&
+            (pagamentoAntes.janelaSomadaEmMs ||
+              (pagaAntes && String(pagamentoAntes.event || '').startsWith('PAYMENT_')) ||
+              (pagaAntes && !toMillis(billing.paidUntil)))
+          );
+        if (
+          REFUND_EVENTS.has(event) &&
+          pid &&
+          !devolvidoPeloApp &&
+          !devolvidoAMao &&
+          diasForamSomados
+        ) {
+          const agora = Date.now();
+          const janela = paidUntilMs(billing);
+          // A avaliação grátis como estava quando esta cobrança foi paga
+          // (inclui a extensão do admin); conta antiga sem a marca cai na
+          // regra dos 7 dias.
+          const fimTrial =
+            (pagamentoAntes && pagamentoAntes.fimAvaliacaoAntesMs) || fimAvaliacaoMs(billing);
+          const naoPagos = (pagamentoAntes && pagamentoAntes.diasNaoPagosMs) || 0;
+          if (janela && janela > agora) {
+            // Só encolhe, e nunca para antes de agora: dias já usados não
+            // voltam, e o que outra cobrança comprou fica. Saem o ciclo e os
+            // dias grátis que entraram junto (eles seguem valendo pelo
+            // próprio campo: trialEndsAt ou a cortesia, se ainda existir).
+            let nova = Math.max(agora, janela - PAID_PERIOD_MS - naoPagos);
+            // O que sobrou é só o resto da avaliação grátis (pagar no trial
+            // soma os dias grátis à janela)? Esses dias continuam valendo
+            // como avaliação, por trialEndsAt; como dias PAGOS, não.
+            if (fimTrial && nova <= fimTrial) nova = agora;
+            update.paidUntil = timestamp().fromMillis(nova);
+            update.janelaRevogada = { pagamentoId: pid, emMs: agora, deMs: janela, paraMs: nova };
+          }
+          paymentExtra.janelaRevogadaEmMs = agora;
+          // Avulso pago na avaliação grátis apagou trialEndsAt (o resto dela
+          // foi somado à janela). O dinheiro voltar não leva os dias grátis.
+          if (fimTrial && fimTrial > agora && !toMillis(billing.trialEndsAt)) {
+            update.trialEndsAt = timestamp().fromMillis(fimTrial);
+          }
+        }
 
         if (event === 'PAYMENT_CREATED' && payment.status === 'PENDING') {
           try {

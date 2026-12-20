@@ -71,6 +71,23 @@ const ACHADAS = [
   // pedido. E a assinatura nova depois de desistir é outra contratação (PAG11).
   [319, 40],
   [349, 40],
+  // Estorno feito à mão no painel da Asaas: o webhook para a assinatura, a
+  // Asaas avisa as faturas projetadas apagadas e esse aviso devolvia o
+  // acesso pela janela paga intacta (PAG13). 290: pagamento achado pela
+  // sincronização da tela (janela = lastPaidAt + 30). 327: pago na
+  // avaliação grátis (o resto dela ficava como dia pago).
+  [290, 40],
+  [327, 40],
+  // Achados no caminho, todos já existiam: um pagamento achado pela tela
+  // (billing-sync) antes do aviso da Asaas valia 60 dias (16, 6836); dias de
+  // cortesia somados à janela ficavam como pagos depois do estorno (2242);
+  // "já pagou antes" contava um pagamento devolvido (1358); e o estorno de
+  // cobrança de assinatura anterior deixava o status "pago" (7164).
+  [16, 60],
+  [1358, 60],
+  [2242, 60],
+  [6836, 60],
+  [7164, 60],
 ];
 for (const [semente, passos] of ACHADAS) {
   test(`pagamentos: sequência achada pela caça, semente ${semente}`, async () => {

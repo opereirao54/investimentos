@@ -3,7 +3,7 @@
 Lista viva do que falta para abrir a Appliquei a mais testadores e depois
 divulgar. Ao concluir um item, mova-o para "Feito" com a data e o PR.
 
-Última revisão: 14/12/2026.
+Última revisão: 20/12/2026.
 
 ## Entrada em produção (cobrança de verdade)
 
@@ -141,14 +141,14 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 
 ## Código ainda não feito
 
-- [ ] **Estorno feito à mão no painel da Asaas não revoga a janela paga**
-      (achado em 14/12/2026, já era assim antes do botão). O acesso cai
-      porque o último pagamento fica `REFUNDED`, mas `paidUntil` continua
-      inteiro: se depois chegar outro aviso (fatura projetada apagada ou
-      criada), o status muda e a janela libera a conta de novo. O estorno
-      pelo botão do app já revoga a janela. Corrigir no webhook
-      `PAYMENT_REFUNDED` (encolher `paidUntil` quando o estorno não veio do
-      app) ou orientar o suporte a só devolver pelo app.
+- [ ] **Chargeback também deixa a janela paga em pé** (achado em
+      20/12/2026 pela caça de pagamentos, já era assim). A contestação no
+      cartão bloqueia pelo "último status", mas `paidUntil` fica inteiro: um
+      aviso posterior (fatura apagada, pagamento novo somando em cima)
+      devolve o acesso. Corrigir como o estorno à mão, mas antes conferir na
+      documentação da Asaas como chega a contestação revertida (disputa
+      ganha), para devolver os dias nesse caso. A regra PAG13 da caça deixa
+      chargeback de fora de propósito até lá.
 - [ ] **Limite de requisições em `/api/market`** (opcional, risco baixo:
       exige login e usa cache).
 - [ ] **Patrimônio e Controle — o que o canvas propõe e ainda não entrou**
@@ -169,6 +169,22 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 20/12/2026 · PR #239 mesclado (telas novas do celular, desistência em 7
+  dias e Termos v2026-12-14 em produção). Na branch
+  `claude/inspiring-cannon-d5f4fm`: **estorno feito à mão no painel da
+  Asaas corta o acesso de vez**. O webhook tira da janela paga os dias que
+  aquela cobrança comprou (uma vez só, também no Pix "em andamento" →
+  "feito"), mais os dias grátis que entraram junto (avaliação ou cortesia,
+  que seguem valendo pelo próprio campo); antes, o aviso das faturas
+  projetadas apagadas devolvia o acesso. Achados e corrigidos no caminho,
+  todos já existiam: um pagamento achado pela tela antes do aviso da Asaas
+  valia **60 dias** (a sincronização agora conta a cobrança e marca nela);
+  "já pagou antes" contava pagamento devolvido (quem desistia e assinava de
+  novo no PIX tinha acesso antes de pagar); estorno de cobrança de
+  assinatura anterior deixava o status "pago". Regra nova na caça (PAG13:
+  todo o dinheiro voltou ⇒ sem acesso pago) e a Asaas simulada agora avisa
+  as faturas que apaga.
 
 - 14/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — **Desistência em 7
   dias pelo app** (CDC art. 49), no lugar do reembolso manual. Em Minha

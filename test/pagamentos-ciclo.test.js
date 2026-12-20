@@ -128,6 +128,105 @@ test('estorno bloqueia na hora — a janela paga não protege quem recebeu o din
   assert.equal(S.acesso('edu').reason, 'refunded');
 });
 
+// Estorno feito À MÃO no painel da Asaas (o suporte devolvendo o dinheiro),
+// não pelo botão Desistir do app. O webhook para a assinatura, a Asaas apaga
+// as faturas projetadas e avisa cada uma com PAYMENT_DELETED. Esse aviso
+// trocava o "último status" de REFUNDED para DELETED, e a janela paga,
+// intacta, devolvia o acesso a quem já tinha o dinheiro de volta.
+test('estorno feito à mão no painel: o acesso cai e não volta com o aviso das faturas apagadas', async () => {
+  const m = S.criarMundoPagamentos();
+  await S.criarConta(m, 'gil');
+  S.avancarDias(8); // passou da avaliação grátis
+  await S.assinar(m, 'gil', { cartao: true });
+  const paga = S.cobrancas('gil').find((p) => p.status === 'CONFIRMED');
+  await S.pagar('gil', paga);
+  assert.equal(S.acesso('gil').status, 'active');
+
+  S.avancarDias(5);
+  await S.estornar('gil', paga);
+  assert.equal(S.acesso('gil').status, 'blocked');
+
+  const apagadas = S.cobrancas('gil').filter((p) => p.status === 'DELETED');
+  assert.ok(apagadas.length > 0, 'o estorno parou a assinatura e as projetadas sumiram');
+  for (const p of apagadas) {
+    await S.evento('PAYMENT_DELETED', { payment: Object.assign({}, p) }, 'del:' + p.id);
+  }
+  assert.equal(
+    S.acesso('gil').status,
+    'blocked',
+    'o aviso das faturas apagadas não pode devolver o acesso de quem recebeu o dinheiro'
+  );
+  assert.equal(S.acessoAteDia(m, 'gil'), 13, 'os dias que a cobrança comprou saíram da janela');
+  assert.equal(S.problemas(m), '');
+});
+
+// Cartão captura na hora: a tela pode achar o pagamento (sincronização em
+// Minha conta) antes de o aviso da Asaas chegar. A sincronização grava
+// lastPaidAt (janela = lastPaidAt + 30); o aviso somava outro ciclo em cima
+// dessa mesma janela, e UM pagamento valia 60 dias.
+test('pagamento achado pela tela antes do aviso da Asaas vale um ciclo, não dois', async () => {
+  const m = S.criarMundoPagamentos();
+  await S.criarConta(m, 'ivo');
+  S.avancarDias(8);
+  await S.assinar(m, 'ivo', { cartao: true });
+  const paga = S.cobrancas('ivo').find((p) => p.status === 'CONFIRMED');
+  await S.verMinhaConta('ivo'); // a tela sincroniza antes do aviso
+  assert.equal(S.acesso('ivo').status, 'active');
+  assert.equal(S.acessoAteDia(m, 'ivo'), 38);
+
+  S.avancarDias(1);
+  await S.pagar('ivo', paga); // o aviso chega no dia seguinte
+  assert.equal(S.acessoAteDia(m, 'ivo'), 38, 'um pagamento, 30 dias: o aviso não soma de novo');
+  assert.equal(S.problemas(m), '');
+
+  // E o estorno à mão depois disso leva o acesso de vez.
+  await S.estornar('ivo', paga);
+  for (const p of S.cobrancas('ivo').filter((x) => x.status === 'DELETED')) {
+    await S.evento('PAYMENT_DELETED', { payment: Object.assign({}, p) }, 'del:' + p.id);
+  }
+  assert.equal(S.acesso('ivo').status, 'blocked');
+  assert.equal(S.problemas(m), '');
+});
+
+test('estorno à mão de UMA de duas cobranças pagas tira só os dias dela, uma vez', async () => {
+  const m = S.criarMundoPagamentos();
+  await S.criarConta(m, 'hel');
+  S.avancarDias(8);
+  const r1 = await S.assinar(m, 'hel', { modo: 'avulso' });
+  await S.pagar('hel', r1.body.paymentId);
+  assert.equal(S.acessoAteDia(m, 'hel'), 38);
+
+  S.avancarDias(7); // dia 15: antecipa (cobrada em dobro, por engano)
+  const r2 = await S.assinar(m, 'hel', { modo: 'avulso' });
+  const p2 = await S.pagar('hel', r2.body.paymentId);
+  assert.equal(S.acessoAteDia(m, 'hel'), 68);
+
+  // Dia 16: o suporte devolve a segunda. Pix: "em andamento" e depois "feito".
+  S.avancarDias(1);
+  p2.status = 'REFUND_IN_PROGRESS';
+  await S.evento('PAYMENT_REFUND_IN_PROGRESS', { payment: Object.assign({}, p2) }, 'rip:' + p2.id);
+  await S.estornar('hel', p2);
+  assert.equal(
+    S.acessoAteDia(m, 'hel'),
+    38,
+    'sai o ciclo da cobrança devolvida (uma vez só); fica o que a primeira comprou'
+  );
+  assert.equal(S.problemas(m), '');
+
+  // Dia 17: paga de novo; depois chega, fora de ordem, um "pago" da devolvida.
+  S.avancarDias(1);
+  const r3 = await S.assinar(m, 'hel', { modo: 'avulso' });
+  await S.pagar('hel', r3.body.paymentId);
+  assert.equal(S.acessoAteDia(m, 'hel'), 68);
+  await S.evento(
+    'PAYMENT_CONFIRMED',
+    { payment: Object.assign({}, p2, { status: 'CONFIRMED' }) },
+    'atrasado:' + p2.id
+  );
+  assert.equal(S.acessoAteDia(m, 'hel'), 68, 'cobrança devolvida não soma dias de novo');
+  assert.equal(S.problemas(m), '');
+});
+
 test('cancelar mantém o acesso até o fim do ciclo já pago', async () => {
   const m = S.criarMundoPagamentos({ cartaoCapturaNaHora: false });
   await S.criarConta(m, 'fabi');
