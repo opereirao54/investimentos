@@ -31,6 +31,20 @@ sonhos.forEach((s) => {
     }
   }
 });
+// Aportes antigos não tinham id, e editar ou excluir um aporte procura por id.
+// O id sai da posição, então dá o mesmo em todo aparelho e não precisa ser
+// gravado agora: vai junto na próxima vez que o sonho for salvo. Antes era
+// gravado no render do histórico — abrir a tela fazia o aparelho subir
+// appliquei_sonhos, disputando com a cópia que vinha da nuvem.
+function garantirIdsDosAportes(lista) {
+  (lista || []).forEach(function (s) {
+    if (!s || !Array.isArray(s.aportes)) return;
+    s.aportes.forEach(function (a, i) {
+      if (a && !a.id) a.id = 'aporte_legacy_' + s.id + '_' + i;
+    });
+  });
+}
+garantirIdsDosAportes(sonhos);
 var sonhoEditandoId = null;
 
 var SONHO_TAXA_MENSAL = 0.008; // 0.8% ao mês
@@ -1936,20 +1950,10 @@ function confirmarExcluirSonhoCompleto(id) {
 // === Histórico de aportes do sonho (editar/excluir) ========
 // ============================================================
 function renderHistoricoAportesSonho(s) {
+  // Só em memória: o sonho pode ter vindo da nuvem depois do boot.
+  garantirIdsDosAportes([s]);
   const aportes = (s.aportes || []).slice();
   if (aportes.length === 0) return '';
-  // Garante id estável para aportes legados (sem id) — útil para edit/exclude
-  let mudou = false;
-  aportes.forEach((a, i) => {
-    if (!a.id) {
-      a.id = 'aporte_legacy_' + s.id + '_' + i;
-      mudou = true;
-    }
-  });
-  if (mudou) {
-    s.aportes = aportes;
-    salvarSonhos();
-  }
 
   const tipoMeta = (a) => {
     if (a.tipo === 'inicial')
