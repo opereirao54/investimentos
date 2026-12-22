@@ -194,7 +194,10 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
   recusa gravação feita sobre versão que ele já passou, e o aparelho mescla
   item a item e campo a campo antes de reenviar; o envio direto pelo SDK saiu;
   o app não grava na janela do reload; a caixa do Telegram espera a versão
-  atual. Sem endpoint novo. INV-29 no mapa de integrações.
+  atual. Sem endpoint novo. INV-29 no mapa de integrações. Junto: parcela de
+  sonho cujo sonho sumiu pode ser excluída do Controle (antes mandava para
+  "Meus sonhos", vazio), e quitar conta sem banco pergunta "Sai de" (já na
+  principal) em vez de jogar o dinheiro em "A reconciliar".
 
 - 14/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — **Desistência em 7
   dias pelo app** (CDC art. 49), no lugar do reembolso manual. Em Minha

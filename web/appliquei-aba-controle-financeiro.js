@@ -5461,6 +5461,17 @@ function avisarExclusaoParcelaSonho(t) {
   document.getElementById('modalConfirmacao').style.display = 'flex';
 }
 
+// O lançamento é de um sonho que AINDA existe? A trava "exclua pelo sonho"
+// (avisarExclusaoParcelaSonho) só faz sentido nesse caso. Parcela cujo sonho
+// sumiu — apagado em outro aparelho, ou perdido na sobrescrita do sync de
+// 21/12/2026 (DIAGNOSTICO-SYNC.md) — virava beco sem saída: o Controle mandava
+// para "Meus sonhos" e lá não havia sonho para apagar, e a parcela pendente
+// ficava "em atraso" para sempre (INV-10).
+function parcelaDeSonhoExistente(t) {
+  if (!t || !t.sonhoId || typeof sonhos === 'undefined') return false;
+  return sonhos.some((x) => x.id === t.sonhoId);
+}
+
 function controleIrParaSonhos() {
   if (typeof mobEhCelular === 'function' && mobEhCelular() && typeof mobIrPara === 'function')
     return mobIrPara('meus_sonhos');
@@ -5470,7 +5481,7 @@ function controleIrParaSonhos() {
 function deletarTransacao(idStr) {
   const transacao = transacoes.find((t) => t.id == idStr);
   if (!transacao) return;
-  if (transacao.sonhoId) return avisarExclusaoParcelaSonho(transacao);
+  if (parcelaDeSonhoExistente(transacao)) return avisarExclusaoParcelaSonho(transacao);
 
   itemParaDeletar = transacao;
   const modal = document.getElementById('modalConfirmacao');
@@ -5519,7 +5530,7 @@ function fecharModal() {
 
 function executarDelecao(modo) {
   if (!itemParaDeletar) return;
-  if (itemParaDeletar.sonhoId) return avisarExclusaoParcelaSonho(itemParaDeletar);
+  if (parcelaDeSonhoExistente(itemParaDeletar)) return avisarExclusaoParcelaSonho(itemParaDeletar);
   const transacoesAntesExclusao = transacoes;
   if (modo === 'todas') {
     transacoes = transacoes.filter(
@@ -5681,6 +5692,41 @@ function pularParcelaSonho(id) {
   if (controlePodePularSonho(t)) pularMesSonho(t.sonhoId, t.id);
 }
 
+// De qual conta sai (ou em qual entra) o dinheiro de uma baixa, quando o
+// lançamento não diz. Sem isto, pagar uma conta sem banco marcava "pago" e o
+// dinheiro caía em "A reconciliar": o saldo do banco não mudava e a pessoa via
+// "quitei e não debitou". Cartão não entra: debita a conta pagadora do cartão
+// (marcarTransacaoPaga). Devolve null quando o lançamento já resolve a conta.
+function baixaPrecisaDeConta(t) {
+  if (!t || t.categoria === 'cartao_credito') return false;
+  if (typeof resolverContaDeTransacao === 'function' && resolverContaDeTransacao(t)) return false;
+  return contasParaBaixa().length > 0;
+}
+
+function contasParaBaixa() {
+  return (typeof contas !== 'undefined' ? contas : []).filter(
+    (c) => c && !c.arquivada && c.tipo !== 'corretora'
+  );
+}
+
+// O <select> "Sai de / Entra em" das duas telas de baixa (folha do celular e
+// linha do Controle). Já vem na conta principal; "Não sei" mantém o antigo
+// "A reconciliar" para quem não quer escolher agora.
+function seletorContaBaixaHtml(t, idCampo, estilo) {
+  const lista = contasParaBaixa();
+  const principal =
+    lista.find((c) => c.principal === true) || (lista.length === 1 ? lista[0] : null);
+  const esc = typeof escaparHtmlAtivo === 'function' ? escaparHtmlAtivo : (x) => String(x);
+  const opcoes =
+    lista
+      .map(
+        (c) =>
+          `<option value="${esc(c.id)}"${principal && principal.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`
+      )
+      .join('') + `<option value=""${principal ? '' : ' selected'}>Não sei agora</option>`;
+  return `<select id="${esc(idCampo)}" aria-label="Conta do pagamento"${estilo ? ` style="${estilo}"` : ''}>${opcoes}</select>`;
+}
+
 function prepararPagamento(id, contexto) {
   const t = transacoes.find((t) => t.id === id);
   if (!t) return;
@@ -5691,6 +5737,7 @@ function prepararPagamento(id, contexto) {
                 <span style="font-size: 11px; font-weight:600; color:var(--cor-texto-secundario);">R$</span>
                 <input type="text" inputmode="decimal" id="input-pago-${id}" value="${formatarBRLInput(t.valor)}" oninput="aplicarMascaraBRL(this)" style="width: 90px; padding: 4px; border: 1px solid var(--cor-borda); border-radius: 4px; font-size: 13px; outline:none; color: var(--cor-texto-principal); font-weight: 600; text-align: right;">
                 <input type="date" id="input-pago-dia-${id}" value="${hojeYmdLocal()}" max="${hojeYmdLocal()}" title="Dia em que foi pago" aria-label="Dia em que foi pago" style="padding: 3px 4px; border: 1px solid var(--cor-borda); border-radius: 4px; font-size: 12px; color: var(--cor-texto-principal); background: var(--cor-superficie);">
+                ${baixaPrecisaDeConta(t) ? seletorContaBaixaHtml(t, `input-pago-conta-${id}`, 'padding: 3px 4px; border: 1px solid var(--cor-borda); border-radius: 4px; font-size: 12px; color: var(--cor-texto-principal); background: var(--cor-superficie); max-width: 130px;') : ''}
                 <button onclick="confirmarPagamento('${id}')" style="background: var(--cor-primaria); color: white; border: none; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer; display:flex; align-items:center; gap:4px;"><i class="ph-bold ph-check"></i></button>
                 ${controlePodePularSonho(t) ? `<button onclick="pularParcelaSonho('${id}')" title="Não vai guardar este mês? A falta é redistribuída nas próximas parcelas, no mesmo prazo." style="background: #f59e0b; color: white; border: none; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer; display:flex; align-items:center; gap:4px; white-space:nowrap;"><i class="ph-bold ph-skip-forward"></i> Pular mês</button>` : ''}
                 <button onclick="atualizarTelaControle()" style="background: #e2e8f0; color: var(--cor-texto-secundario); border: none; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer;"><i class="ph-bold ph-x"></i></button>
@@ -5721,7 +5768,14 @@ function marcarTransacaoPaga(t, diaPago) {
 // Devolve 'sonho', 'compromisso' ou null (para a mensagem de quem chamou).
 function efeitosDoPagamento(txPaga) {
   let efeito = null;
-  if (txPaga && txPaga.categoria === 'sonho' && !txPaga.aporteExtra && txPaga.sonhoId) {
+  // Só há aporte se o sonho existe: pagar a parcela de um sonho que sumiu dizia
+  // "aporte registrado no sonho" sem sonho nenhum.
+  if (
+    txPaga &&
+    txPaga.categoria === 'sonho' &&
+    !txPaga.aporteExtra &&
+    parcelaDeSonhoExistente(txPaga)
+  ) {
     registrarAportePorPagamentoSonho(txPaga);
     efeito = 'sonho';
   }
@@ -5813,6 +5867,9 @@ function confirmarPagamento(id) {
     return mostrarToast('Por favor, informe um valor válido.', 'erro');
   const elDia = document.getElementById(`input-pago-dia-${id}`);
   const diaPago = elDia ? elDia.value : '';
+  // Conta escolhida na baixa (só aparece quando o lançamento não tinha conta).
+  const elConta = document.getElementById(`input-pago-conta-${id}`);
+  const contaEscolhida = elConta && elConta.value ? elConta.value : null;
   if (diaPago && diaPago > hojeYmdLocal())
     return mostrarToast('A data do pagamento não pode ser no futuro.', 'erro');
 
@@ -5853,6 +5910,7 @@ function confirmarPagamento(id) {
         t.valor = novoValor;
         if (t.groupId) t.groupId = null; // Isola o registro
       }
+      if (contaEscolhida && t.categoria !== 'cartao_credito') t.contaId = contaEscolhida;
       marcarTransacaoPaga(t, diaPago);
       txPaga = t;
     }

@@ -394,9 +394,10 @@
         "contaId"
       ],
       "sintoma": "\"Gastei e o saldo do banco não mudou\" · aparece um bucket \"A reconciliar\" no Meu Patrimônio · saldo da instituição inflado.",
-      "prova": "test/integracao-inv01-gasto-desconta-conta.test.js",
+      "prova": "test/integracao-inv01-gasto-desconta-conta.test.js + test/baixa-conta-e-sonho-orfao.test.js",
       "status": "coberta",
-      "fragilidade": "A isenção por origemExterna é uma marca booleana num campo livre: qualquer produtor que a escreva numa transação que NÃO seja aporte abre um buraco por onde o gasto escapa da trava. Por isso a checagem é `ehAporte(cat) && t.origemExterna`, nunca a flag isolada — e há um teste que prova que despesa com a marca continua sendo acusada."
+      "fragilidade": "A isenção por origemExterna é uma marca booleana num campo livre: qualquer produtor que a escreva numa transação que NÃO seja aporte abre um buraco por onde o gasto escapa da trava. Por isso a checagem é `ehAporte(cat) && t.origemExterna`, nunca a flag isolada — e há um teste que prova que despesa com a marca continua sendo acusada.",
+      "historico": "22/12/2026: \"quitei a conta e não debitou\". A baixa (folha do celular, linha do Controle, \"pagar a semana\") marcava pago um lançamento sem conta identificável e o dinheiro ia para \"A reconciliar\". Agora a baixa pergunta de onde sai, já na conta principal (baixaPrecisaDeConta/seletorContaBaixaHtml); \"Não sei agora\" mantém o comportamento antigo."
     },
     {
       "id": "INV-02",
@@ -569,8 +570,9 @@
       ],
       "sintoma": "\"Apaguei o sonho e as parcelas continuam aparecendo no Controle.\"",
       "fragilidade": "A regra ingênua \"todo sonhoId aponta para um sonho\" está ERRADA e reprovaria o fluxo de manter histórico. O que distingue órfão de histórico é o campo pago.",
-      "prova": "test/integracao-inv10-sonho-compromisso-orfao.test.js",
-      "status": "coberta"
+      "prova": "test/integracao-inv10-sonho-compromisso-orfao.test.js + test/baixa-conta-e-sonho-orfao.test.js",
+      "status": "coberta",
+      "historico": "22/12/2026: parcela pendente cujo sonho sumiu (perdido na sobrescrita do sync, DIAGNOSTICO-SYNC.md) não podia ser excluída: o Controle mandava para \"Meus sonhos\", onde não havia sonho. A trava \"exclua pelo sonho\" vale só quando o sonho existe (parcelaDeSonhoExistente)."
     },
     {
       "id": "INV-11",

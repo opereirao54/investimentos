@@ -239,6 +239,25 @@ segue "o mais recente vence".
   o caminho como o Firestore real — sem isso, o segundo envio de qualquer teste
   lia um documento que não existe em produção.
 
+## Efeitos colaterais encontrados em 22/12/2026
+
+Dois becos antigos (existem desde outubro) que só apareciam com os dados que a
+sobrescrita passou a produzir — reproduzidos no navegador, celular e desktop:
+
+- **"Não consigo excluir o sonho que deu pau."** O sonho sumiu
+  (`appliquei_sonhos` voltou a uma versão antiga) e as parcelas ficaram no
+  Controle, uma delas "em atraso" no Início. Excluir a parcela mandava para
+  "Meus sonhos", que estava vazio. Agora a trava só vale quando o sonho existe
+  (`parcelaDeSonhoExistente`); pagar a parcela de um sonho que sumiu também
+  deixou de dizer "aporte registrado no sonho".
+- **"Quitei a conta e não debitou."** Lançamento sem conta identificável (sem
+  banco, ou com um banco que sumiu) era marcado como pago e o dinheiro ia para
+  "A reconciliar". A folha do celular e a linha do Controle agora perguntam
+  "Sai de", já na conta principal; "Pagar a semana" usa a principal para os
+  que não têm conta e avisa na folha.
+
+Prova: `test/baixa-conta-e-sonho-orfao.test.js`.
+
 ## Pendente
 
 - **Prova real**: depois do deploy, lançar no PC, abrir o celular que estava no

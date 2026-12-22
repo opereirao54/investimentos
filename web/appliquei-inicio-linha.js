@@ -1095,6 +1095,19 @@ function linPagarSemana(i) {
     return a.concat(e.idsAPagar);
   }, []);
   var n = s.pagaveis.length;
+  // Contas sem banco saem da principal (a mesma regra do lançamento rápido).
+  // Antes caíam em "A reconciliar" e o saldo do banco não mudava.
+  var principalSemana = linContaPrincipalDaBaixa();
+  var semConta = principalSemana
+    ? linTransacoes().some(function (t) {
+        return (
+          t &&
+          _lin.semana.indexOf(t.id) > -1 &&
+          typeof baixaPrecisaDeConta === 'function' &&
+          baixaPrecisaDeConta(t)
+        );
+      })
+    : false;
   var lista = s.pagaveis
     .map(function (e) {
       return (
@@ -1113,7 +1126,9 @@ function linPagarSemana(i) {
       linEsc(s.rotulo) +
       '</p><h3 class="mf-tit">Pagar as ' +
       n +
-      ' de uma vez</h3><p class="mf-txt">Ficam pagas com a data de hoje, cada uma saindo da conta dela. Pagou outro valor? Pague essa pelo botão dela.</p></div>' +
+      ' de uma vez</h3><p class="mf-txt">Ficam pagas com a data de hoje, cada uma saindo da conta dela' +
+      (semConta ? ' (as que não têm conta saem de ' + linEsc(principalSemana.nome) + ')' : '') +
+      '. Pagou outro valor? Pague essa pelo botão dela.</p></div>' +
       '<ul class="ln-folha-lista">' +
       lista +
       '</ul><div class="ln-folha-total"><span>Total</span><b class="valor-mascarado">' +
@@ -1127,8 +1142,13 @@ function linPagarSemana(i) {
   );
 }
 
+function linContaPrincipalDaBaixa() {
+  return typeof telegramContaPrincipal === 'function' ? telegramContaPrincipal() : null;
+}
+
 function linConfirmarPagarSemana() {
   var ids = _lin.semana || [];
+  var principal = linContaPrincipalDaBaixa();
   _lin.semana = null;
   if (typeof mobFolhaFechar === 'function') mobFolhaFechar();
   if (!ids.length || typeof marcarTransacaoPaga !== 'function') return;
@@ -1139,6 +1159,8 @@ function linConfirmarPagarSemana() {
       return x && x.id === id;
     });
     if (!t || t.pago) return;
+    if (principal && typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t))
+      t.contaId = principal.id;
     marcarTransacaoPaga(t);
     pagas.push(t);
   });
