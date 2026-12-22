@@ -3,7 +3,7 @@
 Lista viva do que falta para abrir a Appliquei a mais testadores e depois
 divulgar. Ao concluir um item, mova-o para "Feito" com a data e o PR.
 
-Última revisão: 14/12/2026.
+Última revisão: 22/12/2026.
 
 ## Entrada em produção (cobrança de verdade)
 
@@ -71,13 +71,11 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       sobrescrita do sync (DIAGNOSTICO-SYNC.md) e não havia como recuperar
       do servidor. O PITR guarda 7 dias; sem ele, o único caminho é um
       aparelho que ainda tenha a cópia boa.
-- [ ] **Produção só a partir do `main`** (22/12/2026): o deploy de produção
-      de 22/12 foi a promoção de um preview da branch
-      `claude/pensive-heisenberg-iqk3kp`, 4 commits à frente do `main`.
-      Promover depois qualquer preview do `main` (um Dependabot, por exemplo)
-      tira do ar as correções do sync, do sonho e do saldo. Antes de promover
-      de novo: PR dessa branch no `main` com CI verde, e promover só deploys
-      do `main`.
+- [ ] **Promover só deploys do `main`** (regra, 22/12/2026): a produção
+      muda quando alguém promove um deploy na Vercel. Promover o preview de
+      uma branch (ou de um PR do Dependabot antes do merge) põe no ar código
+      que não passou pelo `main`. Em 22/12 a produção voltou ao `main`
+      (`4a88444`, PR #241).
 - [ ] **Proteger o `main` no GitHub** (Settings → Branches): exigir PR e os
       checks `lint-and-test` e `e2e` verdes antes do merge. Hoje o `main` não
       tem proteção nenhuma: dá para fazer merge com o CI vermelho.
@@ -163,24 +161,11 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       depois do deploy, lançar no PC, abrir o celular que ficou no bolso,
       pagar uma conta antes de a tela atualizar e conferir no Firestore que
       os dois ficaram.
-- [ ] **Backup que a pessoa baixa**: os Termos e as Dúvidas prometem um botão
-      de backup que não existe na tela (só aparece dentro de "Recomeçar do
-      zero" e "Excluir conta"), e `exportarDados()` não leva
-      `appliquei_sonhos`.
-- [ ] **`renderHistoricoAportesSonho` grava durante o render** (aportes
-      antigos sem id ganham id e `salvarSonhos()` roda ao desenhar). Uma vez
-      por aparelho; mover para a migração de boot.
-
-- [ ] **Estorno feito à mão no painel da Asaas não revoga a janela paga**
-      (achado em 14/12/2026, já era assim antes do botão). O acesso cai
-      porque o último pagamento fica `REFUNDED`, mas `paidUntil` continua
-      inteiro: se depois chegar outro aviso (fatura projetada apagada ou
-      criada), o status muda e a janela libera a conta de novo. O estorno
-      pelo botão do app já revoga a janela. Corrigir no webhook
-      `PAYMENT_REFUNDED` (encolher `paidUntil` quando o estorno não veio do
-      app) ou orientar o suporte a só devolver pelo app.
 - [ ] **Limite de requisições em `/api/market`** (opcional, risco baixo:
-      exige login e usa cache).
+      exige login e usa cache). Deixado de lado em 22/12: o limitador de hoje
+      grava no Firestore a cada chamada, o que encarece justamente as
+      consultas de mercado; se virar problema, usar um contador em memória
+      ou Upstash.
 - [ ] **Patrimônio e Controle — o que o canvas propõe e ainda não entrou**
       (07/11/2026): liquidez da renda fixa (falta o campo de prazo de
       resgate); "por que mudou" separando proventos e amortização; gráfico do
@@ -200,7 +185,19 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 
 ## Feito
 
-- 22/12/2026 · branch `claude/pensive-heisenberg-iqk3kp` — **Sync deixa de
+- 22/12/2026 · branch `claude/pensive-heisenberg-iqk3kp` — **Backup na tela,
+  sonho sem gravar no render e estorno do painel.** (1) Configurações →
+  Dados e conta ganha Backup: "Baixar backup" leva tudo o que a pessoa
+  registrou (as mesmas chaves que o Recomeçar apaga, inclusive sonhos) e
+  "Restaurar" volta ao arquivo em todos os aparelhos; arquivo antigo continua
+  importando. Trava `e2e/backup-restaurar.spec.js`. (2) Abrir o histórico de
+  aportes de um sonho não grava mais `appliquei_sonhos` (o id dos aportes
+  antigos é dado em memória). (3) Estorno feito à mão no painel da Asaas tira
+  o ciclo da janela paga (`paidUntilAfterRefundMs`): antes o aviso seguinte
+  da Asaas liberava a conta de quem já tinha o dinheiro de volta. Renovação
+  antecipada mantém o ciclo que sobra; dias grátis voltam a ser avaliação.
+
+- 22/12/2026 · #241 — **Sync deixa de
   apagar o que outro aparelho lançou.** O celular com a cópia de horas antes
   (volta do segundo plano, rede lenta, aparelho novo, caixa do Telegram)
   gravava a lista velha por cima da nuvem, e sumiam lançamentos de cartão,
