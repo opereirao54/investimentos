@@ -106,6 +106,13 @@ function semear() {
 }
 
 async function abrirInicio(page) {
+  // O plugin de rótulos do Chart.js vem do CDN e lê Chart.helpers.merge no
+  // carregamento: com o Chart de mentira acima, isso vira um pageerror que não
+  // é do app (no CI o CDN responde; aqui, não). Sem o plugin, a checagem de
+  // pageerror volta a acusar só erro do app.
+  await page.route(/chartjs-plugin-datalabels/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: '' })
+  );
   await page.addInitScript(semGraficos);
   await page.addInitScript(semear);
   await page.goto(APP, { waitUntil: 'domcontentloaded' });
