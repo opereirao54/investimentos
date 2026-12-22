@@ -269,31 +269,67 @@ function mostrarToastDesfazer(mensagem, aoDesfazer, duracao = 7000) {
 }
 
 // --- EXPORTAÇÃO / IMPORTAÇÃO ---
-function exportarDados() {
-  const dados = {
-    versao: 'v7',
+//
+// O backup leva TUDO o que o usuário registrou: as mesmas chaves que o
+// "Recomeçar do zero" apaga (listarChavesDoUsuario), cruas, em `chaves`.
+// Antes era uma lista fixa de campos, e o que nasceu depois dela (sonhos,
+// operações, proventos, previdência, limites…) ficava fora do arquivo.
+// Os campos nomeados continuam no arquivo para quem o abre para ler e para
+// uma versão antiga do app conseguir importar o essencial.
+function montarBackup() {
+  const chaves = {};
+  listarChavesDoUsuario().forEach(function (k) {
+    try {
+      const v = localStorage.getItem(k);
+      if (v !== null) chaves[k] = v;
+    } catch (_) {}
+  });
+  function lista(k, padrao) {
+    try {
+      return k in chaves ? JSON.parse(chaves[k]) : padrao;
+    } catch (_) {
+      return padrao;
+    }
+  }
+  return {
+    versao: 'v8',
     exportadoEm: new Date().toISOString(),
-    compras: JSON.parse(localStorage.getItem('futurorico_compras') || '[]'),
-    transacoes: JSON.parse(localStorage.getItem('futurorico_transacoes') || '[]'),
-    carteira_admin: JSON.parse(localStorage.getItem('futurorico_carteira_admin') || 'null'),
-    cartoes: JSON.parse(localStorage.getItem('futurorico_cartoes') || '[]'),
-    contas: JSON.parse(localStorage.getItem('appliquei_contas') || '[]'),
-    bens: JSON.parse(localStorage.getItem('appliquei_bens') || '[]'),
-    limiteCartao: localStorage.getItem('futurorico_limiteCartao'),
-    metaVerde: localStorage.getItem('futurorico_metaVerde'),
-    metaVermelha: localStorage.getItem('futurorico_metaVermelha'),
-    metaGastoPct: localStorage.getItem('futurorico_metaGastoPct'),
-    metaInvestirPct: localStorage.getItem('futurorico_metaInvestirPct'),
+    compras: lista('futurorico_compras', []),
+    transacoes: lista('futurorico_transacoes', []),
+    carteira_admin: lista('futurorico_carteira_admin', null),
+    cartoes: lista('futurorico_cartoes', []),
+    contas: lista('appliquei_contas', []),
+    bens: lista('appliquei_bens', []),
+    sonhos: lista('appliquei_sonhos', []),
+    limiteCartao: chaves.futurorico_limiteCartao || null,
+    metaVerde: chaves.futurorico_metaVerde || null,
+    metaVermelha: chaves.futurorico_metaVermelha || null,
+    metaGastoPct: chaves.futurorico_metaGastoPct || null,
+    metaInvestirPct: chaves.futurorico_metaInvestirPct || null,
+    chaves: chaves,
   };
-  const json = JSON.stringify(dados, null, 2);
+}
+
+function exportarDados() {
+  const json = JSON.stringify(montarBackup(), null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `appliquei_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
-  mostrarToast('Backup exportado com sucesso!', 'sucesso');
+  a.remove();
+  // Revogar na mesma hora cancela o download no Safari e no Firefox.
+  setTimeout(function () {
+    URL.revokeObjectURL(url);
+  }, 4000);
+  mostrarToast('Backup baixado. Guarde o arquivo num lugar seu.', 'sucesso');
+}
+
+function abrirRestaurarBackup() {
+  const input = document.getElementById('inputImportarJSON');
+  if (input) input.click();
 }
 
 function importarDados(event) {
@@ -303,12 +339,16 @@ function importarDados(event) {
   reader.onload = function (e) {
     try {
       const dados = JSON.parse(e.target.result);
-      if (!dados.compras && !dados.transacoes) throw new Error('Arquivo inválido');
+      const completo = !!(dados.chaves && typeof dados.chaves === 'object');
+      if (!completo && !dados.compras && !dados.transacoes) throw new Error('Arquivo inválido');
       const modal = document.getElementById('modalConfirmacao');
+      // O Restaurar fica em Configurações, que vem depois no DOM e cobriria
+      // a confirmação (mesmo caso do "Recomeçar do zero").
+      if (typeof fecharModalConfig === 'function') fecharModalConfig();
       document.getElementById('modalTitulo').innerHTML =
-        `<i class="ph-fill ph-upload-simple" style="color: var(--cor-info);"></i> Importar Backup`;
+        `<i class="ph-fill ph-upload-simple" style="color: var(--cor-info);"></i> Restaurar backup`;
       document.getElementById('modalMensagem').innerHTML =
-        `Arquivo: <strong>${file.name}</strong><br>Exportado em: <strong>${dados.exportadoEm ? new Date(dados.exportadoEm).toLocaleString('pt-BR') : 'Desconhecido'}</strong><br><br><span style="color: var(--cor-erro); font-weight: 600;">⚠ Atenção: os dados atuais serão <u>substituídos</u>.</span>`;
+        `Arquivo: <strong>${file.name}</strong><br>Exportado em: <strong>${dados.exportadoEm ? new Date(dados.exportadoEm).toLocaleString('pt-BR') : 'Desconhecido'}</strong><br><br><span style="color: var(--cor-erro); font-weight: 600;">⚠ Atenção: os dados atuais serão <u>substituídos</u>${completo ? ' em todos os seus aparelhos' : ''}.</span>`;
       document.getElementById('modalAcoes').innerHTML =
         `<button class="btn-acao" style="background-color: var(--cor-info);" onclick="confirmarImportacao(${JSON.stringify(JSON.stringify(dados)).replace(/"/g, '&quot;')})"><i class="ph ph-upload-simple"></i> Sim, importar dados</button>`;
       modal.style.display = 'flex';
@@ -330,6 +370,10 @@ function importarDados(event) {
 function confirmarImportacao(dadosStr) {
   try {
     const dados = JSON.parse(dadosStr);
+    if (dados.chaves && typeof dados.chaves === 'object') {
+      restaurarBackupCompleto(dados.chaves);
+      return;
+    }
     if (dados.compras) localStorage.setItem('futurorico_compras', JSON.stringify(dados.compras));
     if (dados.transacoes)
       localStorage.setItem('futurorico_transacoes', JSON.stringify(dados.transacoes));
@@ -338,6 +382,8 @@ function confirmarImportacao(dadosStr) {
     if (dados.cartoes) localStorage.setItem('futurorico_cartoes', JSON.stringify(dados.cartoes));
     if (dados.contas) localStorage.setItem('appliquei_contas', JSON.stringify(dados.contas));
     if (dados.bens) localStorage.setItem('appliquei_bens', JSON.stringify(dados.bens));
+    if (Array.isArray(dados.sonhos))
+      localStorage.setItem('appliquei_sonhos', JSON.stringify(dados.sonhos));
     if (dados.limiteCartao) localStorage.setItem('futurorico_limiteCartao', dados.limiteCartao);
     if (dados.metaVerde) localStorage.setItem('futurorico_metaVerde', dados.metaVerde);
     if (dados.metaVermelha) localStorage.setItem('futurorico_metaVermelha', dados.metaVermelha);
@@ -363,6 +409,10 @@ function confirmarImportacao(dadosStr) {
       bens = JSON.parse(localStorage.getItem('appliquei_bens') || '[]');
       if (typeof window !== 'undefined') window.bens = bens;
     }
+    if (typeof sonhos !== 'undefined') {
+      sonhos = JSON.parse(localStorage.getItem('appliquei_sonhos') || '[]');
+      if (typeof window !== 'undefined') window.sonhos = sonhos;
+    }
     dbCarteira = cartCarregarDB();
 
     fecharModal();
@@ -375,6 +425,40 @@ function confirmarImportacao(dadosStr) {
     fecharModal();
     mostrarToast('Erro ao importar. O arquivo pode estar corrompido.', 'erro');
   }
+}
+
+// Backup completo (v8): troca as chaves do usuário pelas do arquivo e
+// recarrega, como o "Recomeçar do zero" — repovoar à mão o estado em memória
+// de ~20 módulos deixaria algum com a versão velha, que voltaria a ser gravada
+// por cima. Cada setItem/removeItem passa pelo interceptador (mais abaixo), que
+// avisa o sync: a troca sobe e chega aos outros aparelhos.
+function restaurarBackupCompleto(chaves) {
+  const doArquivo = Object.keys(chaves).filter(function (k) {
+    return _ehChaveApp(k) && !_ehChavePreservadaNoReset(k) && typeof chaves[k] === 'string';
+  });
+  if (doArquivo.length === 0) throw new Error('Backup sem dados');
+  // Substituir: o que não está no arquivo sai (um sonho criado depois do
+  // backup, por exemplo). Sem isso a "volta" seria uma mistura dos dois.
+  listarChavesDoUsuario().forEach(function (k) {
+    if (doArquivo.indexOf(k) === -1) localStorage.removeItem(k);
+  });
+  doArquivo.forEach(function (k) {
+    localStorage.setItem(k, chaves[k]);
+  });
+  try {
+    if (window.AppliqueiCloudSync) {
+      if (typeof AppliqueiCloudSync.forceFlush === 'function') AppliqueiCloudSync.forceFlush();
+      if (typeof AppliqueiCloudSync.beaconNow === 'function') AppliqueiCloudSync.beaconNow();
+    }
+  } catch (_) {}
+  fecharModal();
+  mostrarToast('Backup restaurado. Recarregando…', 'sucesso', 2500);
+  setTimeout(function () {
+    try {
+      window.location.reload();
+    } catch (_) {}
+  }, 1500);
+  return doArquivo.length;
 }
 
 // --- RECOMEÇAR DO ZERO ---

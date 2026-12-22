@@ -15084,6 +15084,9 @@
         .cfg-zona-txt p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--cor-texto-mutado); }
         .cfg-btn-perigo { flex-shrink: 0; white-space: nowrap; color: var(--tinta-vermelho); border-color: var(--cor-borda-erro); }
         .cfg-btn-perigo:hover { background: var(--cor-bg-erro); }
+        .cfg-zona-neutra { border-color: var(--cor-borda); }
+        .cfg-zona-acoes { display: flex; gap: 8px; flex-shrink: 0; }
+        .cfg-zona-acoes .btn-secundario { white-space: nowrap; }
 
         /* Celular: tela cheia, como um app. A lista de seções é a tela inicial;
            tocar numa seção mostra só ela, com "‹ Configurações" no topo. */
@@ -15136,6 +15139,7 @@
             .cfg-salvar { width: 100%; min-height: 48px; justify-content: center; }
             .cfg-zona { flex-direction: column; align-items: stretch; background: var(--cor-branco); border-color: var(--cor-borda); border-radius: 18px; }
             .cfg-btn-perigo { min-height: 46px; justify-content: center; }
+            .cfg-zona-acoes .btn-secundario { flex: 1; min-height: 46px; justify-content: center; }
         }
         @keyframes cfgEntra { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
     </style>
@@ -15559,7 +15563,7 @@
                     </div>
                     <span class="cfg-grupo">Conta</span>
                     <div class="cfg-lista">
-                        <button type="button" class="cfg-item" data-painel="dados" onclick="cfgAbrirPainel('dados')"><span class="cfg-ic vermelho"><i class="ph ph-shield-warning"></i></span><span class="cfg-item-txt"><b>Dados e conta</b><small>Recomeçar do zero ou excluir a conta</small></span><i class="ph ph-caret-right cfg-seta"></i></button>
+                        <button type="button" class="cfg-item" data-painel="dados" onclick="cfgAbrirPainel('dados')"><span class="cfg-ic vermelho"><i class="ph ph-shield-warning"></i></span><span class="cfg-item-txt"><b>Dados e conta</b><small>Backup, recomeçar do zero ou excluir a conta</small></span><i class="ph ph-caret-right cfg-seta"></i></button>
                     </div>
                 </nav>
 
@@ -15634,6 +15638,18 @@
 
                     <section class="cfg-painel" id="cfgPainelDados" data-painel="dados" aria-labelledby="cfgTitDados">
                         <h3 class="cfg-painel-tit" id="cfgTitDados">Dados e conta</h3>
+                        <!-- Backup (web/appliquei-utils.js → exportarDados/abrirRestaurarBackup).
+                             Os Termos e a Política prometem este botão. -->
+                        <div class="cfg-zona cfg-zona-neutra" id="cfgZonaBackup">
+                            <div class="cfg-zona-txt">
+                                <b>Backup</b>
+                                <p>Baixa um arquivo com tudo o que você registrou: lançamentos, contas, cartões, investimentos, bens, sonhos e metas. Para voltar a ele, use Restaurar; a troca vale para todos os seus aparelhos.</p>
+                            </div>
+                            <div class="cfg-zona-acoes">
+                                <button class="btn-secundario" id="btnBaixarBackup" onclick="exportarDados()"><i class="ph ph-download-simple"></i> Baixar backup</button>
+                                <button class="btn-secundario" id="btnRestaurarBackup" onclick="abrirRestaurarBackup()"><i class="ph ph-upload-simple"></i> Restaurar</button>
+                            </div>
+                        </div>
                         <div class="cfg-zona">
                             <div class="cfg-zona-txt">
                                 <b>Recomeçar do zero</b>
@@ -19078,7 +19094,7 @@
          de parse-time. Bump no ?v= ao mexer no arquivo (cache-bust manual). -->
     <!-- "E se…?" da Projeção (web/appliquei-projecao-caixa.js, projSimAbrir). -->
     <div id="projSim" class="pj-sim-ov" hidden></div>
-    <script src="/web/appliquei-utils.js?v=sync-mescla-1"></script>
+    <script src="/web/appliquei-utils.js?v=backup-1"></script>
     <!-- Demonstração: os dados fictícios entram aqui — depois do utils (o
          calendário de dias úteis) e antes do app.js (que lê o armazenamento). -->
     <script>if (window.__APPLIQUEI_DEMO__ && typeof appliqueiDemoSemear === 'function') appliqueiDemoSemear();</script>
@@ -19126,7 +19142,7 @@
     <script src="/web/appliquei-insights-ui.js?v=menos-cliques-1"></script>
     <script src="/web/appliquei-relatorio-mensal.js?v=pdf-patrimonio"></script>
     <script src="/web/appliquei-applicash.js?v=onda3b"></script>
-    <script src="/web/appliquei-duvidas.js?v=termos-1"></script>
+    <script src="/web/appliquei-duvidas.js?v=backup-1"></script>
     <script src="/web/appliquei-disclaimer.js?v=disclaimer-1"></script>
     <script src="/web/appliquei-bens.js?v=patrimonio-curto-1"></script>
     <script src="/web/appliquei-patrimonio.js?v=patrimonio-curto-1"></script>
