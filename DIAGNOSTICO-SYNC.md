@@ -272,6 +272,18 @@ sobrescrita passou a produzir — reproduzidos no navegador, celular e desktop:
 
 Prova: `test/baixa-conta-e-sonho-orfao.test.js`.
 
+## Trava para não voltar (22/12/2026)
+
+- **No código:** toda baixa passa por `marcarTransacaoPaga`, que agora termina
+  em `garantirContaDaBaixa`: havendo banco cadastrado, nenhum pagamento fica
+  sem banco (INV-01 por construção). A opção "Não sei agora" saiu da folha.
+  Sobra sem banco só quem não cadastrou banco nenhum, ou o que não passa pelo
+  caixa (aporte externo, perna do ativo).
+- **No CI:** `e2e/pagamento-debita-banco.spec.js` dirige a tela do celular
+  nos três fluxos (conta sem banco, fatura sem pagadora, parcela de sonho que
+  sumiu). Rodada contra o código de produção de 14/12 (`af2b41a`), reprova os
+  três; contra a correção, passa.
+
 ## Pendente
 
 - **Prova real**: depois do deploy, lançar no PC, abrir o celular que estava no

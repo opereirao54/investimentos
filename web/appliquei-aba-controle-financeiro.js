@@ -5664,20 +5664,17 @@ function confirmarBaixarGrupoCartao(key) {
   const ids = new Set(grupo.itens.map((i) => i.id));
   // Fase 3: a baixa debita a CONTA PAGADORA do cartão (carimba contaId nas
   // parcelas pagas). Sem conta pagadora definida, mantém o contaId existente.
-  // Sem pagadora que exista, a conta escolhida no modal (e ela vira a pagadora).
+  // Pela mesma porta de toda baixa (marcarTransacaoPaga): pagadora do cartão;
+  // sem ela, a conta escolhida no modal, que vira a pagadora.
   const pagadora = contaPagadoraDoCartao(grupo.cartaoId);
   const elConta = document.getElementById('input-baixa-grupo-conta');
   const escolhida = !pagadora && elConta && elConta.value ? elConta.value : null;
-  transacoes = transacoes.map((t) =>
-    ids.has(t.id)
-      ? {
-          ...t,
-          pago: true,
-          pagoEm: new Date().toISOString(),
-          contaId: pagadora ? pagadora.id : escolhida || t.contaId,
-        }
-      : t
-  );
+  transacoes = transacoes.map((t) => {
+    if (!ids.has(t.id)) return t;
+    const c = { ...t };
+    marcarTransacaoPaga(c, null, escolhida);
+    return c;
+  });
   if (escolhida) lembrarContaPagadora(grupo.cartaoId, escolhida);
   salvarTransacoes();
   mostrarToast('Fatura baixada como paga.', 'sucesso');
@@ -5710,6 +5707,9 @@ function pularParcelaSonho(id) {
 // sync): com ela, a baixa debita a pagadora (marcarTransacaoPaga).
 function baixaPrecisaDeConta(t) {
   if (!t) return false;
+  // O que não passa pelo caixa não tem banco a debitar: a perna do ativo de um
+  // aporte com perna de caixa e o aporte externo (INV-03).
+  if (t.temLegCaixa || (typeof ehAporteExterno === 'function' && ehAporteExterno(t))) return false;
   if (t.categoria === 'cartao_credito' && contaPagadoraDoCartao(t.cartaoId)) return false;
   if (typeof resolverContaDeTransacao === 'function' && resolverContaDeTransacao(t)) return false;
   return contasParaBaixa().length > 0;
@@ -5792,19 +5792,18 @@ function seletorContaFaturaHtml(cartaoId, itens, idCampo) {
 }
 
 // O <select> "Sai de / Entra em" das telas de baixa (folha do celular, linha
-// do Controle, fatura do cartão). Já vem na conta padrão; "Não sei agora"
-// mantém o antigo "A reconciliar" para quem não quer escolher.
+// do Controle, fatura do cartão). Já vem na conta padrão. Não há "não sei":
+// pagamento sem banco era exatamente o "paguei e não contou no saldo".
 function seletorContaBaixaHtml(t, idCampo, estilo) {
   const lista = contasParaBaixa();
   const padrao = contaPadraoDaBaixa();
   const esc = typeof escaparHtmlAtivo === 'function' ? escaparHtmlAtivo : (x) => String(x);
-  const opcoes =
-    lista
-      .map(
-        (c) =>
-          `<option value="${esc(c.id)}"${padrao && padrao.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`
-      )
-      .join('') + `<option value=""${padrao ? '' : ' selected'}>Não sei agora</option>`;
+  const opcoes = lista
+    .map(
+      (c) =>
+        `<option value="${esc(c.id)}"${padrao && padrao.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`
+    )
+    .join('');
   return `<select id="${esc(idCampo)}" aria-label="Conta do pagamento"${estilo ? ` style="${estilo}"` : ''}>${opcoes}</select>`;
 }
 
@@ -5834,7 +5833,9 @@ function prepararPagamento(id, contexto) {
 // `diaPago` ('aaaa-mm-dd', opcional): o dia em que a conta foi paga, quando a
 // baixa é registrada depois ("paguei ontem, lancei hoje"). É a data em que o
 // dinheiro sai da conta (mpQuandoSaiDoCaixa). Vazio, hoje ou inválido = agora.
-function marcarTransacaoPaga(t, diaPago) {
+// `contaId` (opcional): a conta escolhida na tela, quando o lançamento não
+// tinha conta que existisse.
+function marcarTransacaoPaga(t, diaPago, contaId) {
   t.pago = true;
   t.pagoEm = pagoEmDoDia(diaPago); // pagamento explícito — protege da normalização
   // Fase 3: baixa de cartão debita a conta pagadora do cartão.
@@ -5842,6 +5843,21 @@ function marcarTransacaoPaga(t, diaPago) {
     const card = obterCartao(t.cartaoId);
     if (card && card.contaPagadoraId) t.contaId = card.contaPagadoraId;
   }
+  garantirContaDaBaixa(t, contaId);
+}
+
+// INV-01 POR CONSTRUÇÃO: nenhuma baixa termina sem banco quando existe banco
+// para debitar. Toda baixa do app passa por aqui (folha do celular, linha do
+// Controle, fatura, "pagar a semana", "Já paguei" do Telegram). Sem isto, a
+// conta sem banco — ou com um banco apagado, ou o cartão sem conta pagadora —
+// ficava paga e o dinheiro ia para "A reconciliar": "paguei e não contou no
+// saldo" (DIAGNOSTICO-SYNC.md, 22/12/2026). Vem DEPOIS da pagadora do cartão
+// para que uma pagadora apagada não passe por cima da conta escolhida.
+function garantirContaDaBaixa(t, contaId) {
+  if (!t || !t.pago || !baixaPrecisaDeConta(t)) return;
+  const escolhida = contaId && typeof obterConta === 'function' ? obterConta(contaId) : null;
+  const conta = escolhida || contaPadraoDaBaixa();
+  if (conta) t.contaId = conta.id;
 }
 
 // O que pagar um lançamento dispara FORA dele: compromisso de sonho vira aporte
@@ -5991,10 +6007,7 @@ function confirmarPagamento(id) {
         t.valor = novoValor;
         if (t.groupId) t.groupId = null; // Isola o registro
       }
-      marcarTransacaoPaga(t, diaPago);
-      // Depois da baixa: a pagadora de um cartão que aponta para uma conta
-      // apagada não pode passar por cima da conta escolhida.
-      if (contaEscolhida) t.contaId = contaEscolhida;
+      marcarTransacaoPaga(t, diaPago, contaEscolhida);
       txPaga = t;
     }
     return t;

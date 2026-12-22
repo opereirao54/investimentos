@@ -1150,7 +1150,6 @@ function linContaPrincipalDaBaixa() {
 
 function linConfirmarPagarSemana() {
   var ids = _lin.semana || [];
-  var principal = linContaPrincipalDaBaixa();
   _lin.semana = null;
   if (typeof mobFolhaFechar === 'function') mobFolhaFechar();
   if (!ids.length || typeof marcarTransacaoPaga !== 'function') return;
@@ -1161,10 +1160,9 @@ function linConfirmarPagarSemana() {
       return x && x.id === id;
     });
     if (!t || t.pago) return;
-    var precisa =
-      !!principal && typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t);
+    // A conta de quem não tem vem de marcarTransacaoPaga (garantirContaDaBaixa),
+    // a mesma que a folha anunciou.
     marcarTransacaoPaga(t);
-    if (precisa) t.contaId = principal.id;
     pagas.push(t);
   });
   // Os efeitos (aporte do sonho, posição do compromisso) depois de todas

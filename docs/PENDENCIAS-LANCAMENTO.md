@@ -71,6 +71,20 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       sobrescrita do sync (DIAGNOSTICO-SYNC.md) e não havia como recuperar
       do servidor. O PITR guarda 7 dias; sem ele, o único caminho é um
       aparelho que ainda tenha a cópia boa.
+- [ ] **Produção só a partir do `main`** (22/12/2026): o deploy de produção
+      de 22/12 foi a promoção de um preview da branch
+      `claude/pensive-heisenberg-iqk3kp`, 4 commits à frente do `main`.
+      Promover depois qualquer preview do `main` (um Dependabot, por exemplo)
+      tira do ar as correções do sync, do sonho e do saldo. Antes de promover
+      de novo: PR dessa branch no `main` com CI verde, e promover só deploys
+      do `main`.
+- [ ] **Proteger o `main` no GitHub** (Settings → Branches): exigir PR e os
+      checks `lint-and-test` e `e2e` verdes antes do merge. Hoje o `main` não
+      tem proteção nenhuma: dá para fazer merge com o CI vermelho.
+- [ ] **Preview com dados de produção**: o projeto Firebase é o mesmo
+      (`web/appliquei-firebase-init.js`), então testar num preview mexe nos
+      dados reais de quem entra nele. Um projeto Firebase só para preview
+      evita que um teste estrague a conta de alguém.
 - [ ] **Teto de gastos**: orçamento com alertas no Google Cloud (Firebase +
       Gemini) e, se Vercel Pro, Spend Management.
 - [ ] **E-mail verificado obrigatório**: rodar

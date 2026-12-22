@@ -180,11 +180,7 @@ function faturaBaixar(cartaoId, ymdVenc, contaId) {
       t.dataVencimento === ymdVenc &&
       !t.pago
     ) {
-      const precisa =
-        !!contaId && typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t);
-      marcarTransacaoPaga(t);
-      // Depois da baixa, para a pagadora morta do cartão não passar por cima.
-      if (precisa) t.contaId = contaId;
+      marcarTransacaoPaga(t, null, contaId);
       n++;
     }
   });

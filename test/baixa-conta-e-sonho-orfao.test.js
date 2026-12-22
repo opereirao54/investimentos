@@ -139,7 +139,7 @@ test('quitar conta sem banco escolhendo a conta: debita o banco, não "A reconci
   assert.equal(caixaDe(s, 'a-reconciliar'), 0);
 });
 
-test('"Não sei agora" mantém o comportamento antigo (A reconciliar), sem inventar conta', () => {
+test('sem escolha na tela, a baixa usa a conta padrão: pagamento nunca fica sem banco', () => {
   const s = app({ 'input-pago-a1': '90,00', 'input-pago-conta-a1': '' });
   s.transacoes.push({
     id: 'a1',
@@ -154,10 +154,11 @@ test('"Não sei agora" mantém o comportamento antigo (A reconciliar), sem inven
   s.confirmarPagamento('a1');
   const a1 = s.transacoes.find((t) => t.id === 'a1');
   assert.equal(a1.pago, true);
-  assert.equal(a1.contaId, undefined);
+  assert.equal(a1.contaId, 'c_nu');
+  assert.equal(caixaDe(s, 'a-reconciliar'), 0);
 });
 
-test('o seletor da baixa já vem na conta principal e oferece "Não sei agora" (sem selecioná-lo)', () => {
+test('o seletor da baixa já vem na conta principal e não oferece "Não sei agora"', () => {
   const s = app();
   s.contas.push({ id: 'c_it', nome: 'Itaú', tipo: 'banco' });
   s.contas.push({ id: 'c_xp', nome: 'XP', tipo: 'corretora' });
@@ -165,7 +166,7 @@ test('o seletor da baixa já vem na conta principal e oferece "Não sei agora" (
   assert.match(html, /<option value="c_nu" selected>Nubank<\/option>/);
   assert.match(html, /<option value="c_it">Itaú<\/option>/);
   assert.doesNotMatch(html, /XP/, 'corretora não paga conta');
-  assert.match(html, /<option value="">Não sei agora<\/option>/);
+  assert.doesNotMatch(html, /Não sei|value=""/, 'não há como pagar sem banco');
 });
 
 // ─── 3. conta padrão sem principal; fatura de cartão sem conta pagadora ─────
@@ -178,7 +179,7 @@ function appSemPrincipal(fields) {
   return s;
 }
 
-test('dois bancos e nenhum principal: a baixa vem no banco do último pagamento, não em "Não sei agora"', () => {
+test('dois bancos e nenhum principal: a baixa vem no banco do último pagamento', () => {
   const s = appSemPrincipal();
   assert.equal(s.contaPadraoDaBaixa().id, 'c_nu', 'sem histórico, a primeira');
   s.transacoes.push({
@@ -214,7 +215,7 @@ test('dois bancos e nenhum principal: a baixa vem no banco do último pagamento,
   assert.equal(s.contaPadraoDaBaixa().id, 'c_it', 'o último PAGAMENTO, não a última entrada');
   const html = s.seletorContaBaixaHtml({ id: 'a1' }, 'input-pago-conta-a1');
   assert.match(html, /<option value="c_it" selected>/);
-  assert.match(html, /<option value="">Não sei agora<\/option>/, '"Não sei agora" não vem marcado');
+  assert.doesNotMatch(html, /Não sei/);
 });
 
 function comCartaoSemPagadora(s, pagadora) {
@@ -273,4 +274,77 @@ test('cartão com conta pagadora válida não pergunta e continua debitando a pa
   s.faturaBaixar('k1', ymd(HOJE), 'c_it');
   assert.equal(f1.contaId, 'c_nu', 'a escolha não passa por cima da pagadora');
   assert.equal(s.cartoes[0].contaPagadoraId, 'c_nu');
+});
+
+// ─── 4. a garantia central: toda baixa passa por marcarTransacaoPaga ────────
+
+const { validarEstado: validar } = require('../scripts/lib/invariantes.js');
+const violacoesInv01 = (s) => validar(estadoDe(s)).filter((v) => v.inv === 'INV-01');
+
+test('marcarTransacaoPaga nunca deixa saída paga sem banco (o caminho do Telegram e do "pagar a semana")', () => {
+  const s = appSemPrincipal();
+  const t = {
+    id: 'x',
+    descricao: 'Água',
+    valor: 90,
+    categoria: 'despesa_fixa',
+    mes: MES,
+    ano: ANO,
+  };
+  s.transacoes.push(t);
+  s.marcarTransacaoPaga(t);
+  assert.equal(t.pago, true);
+  assert.ok(['c_nu', 'c_it'].includes(t.contaId), 'saiu de um banco cadastrado');
+  assert.equal(caixaDe(s, 'a-reconciliar'), 0);
+  assert.deepEqual(violacoesInv01(s), []);
+});
+
+test('marcarTransacaoPaga respeita a conta escolhida, mesmo com a pagadora do cartão apagada', () => {
+  const s = appSemPrincipal();
+  comCartaoSemPagadora(s, 'conta_apagada');
+  const f1 = s.transacoes.find((t) => t.id === 'f1');
+  s.marcarTransacaoPaga(f1, null, 'c_it');
+  assert.equal(f1.contaId, 'c_it');
+  assert.deepEqual(violacoesInv01(s), []);
+});
+
+test('conta escolhida que não existe não vale: cai na conta padrão, nunca em "A reconciliar"', () => {
+  const s = appSemPrincipal();
+  const t = { id: 'x', valor: 50, categoria: 'despesa_fixa', mes: MES, ano: ANO };
+  s.transacoes.push(t);
+  s.marcarTransacaoPaga(t, null, 'nao_existe');
+  assert.ok(['c_nu', 'c_it'].includes(t.contaId));
+});
+
+test('a conta que o lançamento já tem não é trocada', () => {
+  const s = appSemPrincipal();
+  const t = { id: 'x', valor: 50, categoria: 'despesa_fixa', mes: MES, ano: ANO, contaId: 'c_it' };
+  s.transacoes.push(t);
+  s.marcarTransacaoPaga(t, null, 'c_nu');
+  assert.equal(t.contaId, 'c_it');
+});
+
+test('aporte externo (dinheiro que não passou por conta) continua sem banco', () => {
+  const s = appSemPrincipal();
+  const t = {
+    id: 'x',
+    valor: 50,
+    categoria: 'investimento_fixo',
+    origemExterna: true,
+    mes: MES,
+    ano: ANO,
+  };
+  s.transacoes.push(t);
+  s.marcarTransacaoPaga(t);
+  assert.equal(t.contaId, undefined);
+});
+
+test('quem não cadastrou banco nenhum ainda consegue pagar (não há banco a debitar)', () => {
+  const s = app();
+  s.contas.length = 0;
+  const t = { id: 'x', valor: 50, categoria: 'despesa_fixa', mes: MES, ano: ANO };
+  s.transacoes.push(t);
+  s.marcarTransacaoPaga(t);
+  assert.equal(t.pago, true);
+  assert.equal(t.contaId, undefined);
 });
