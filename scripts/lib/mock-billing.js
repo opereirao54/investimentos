@@ -123,6 +123,25 @@ function mergeData(existing, incoming) {
   return out;
 }
 
+// No update() do Firestore, "keys.futurorico_transacoes" é um CAMINHO: mexe só
+// no campo aninhado, sem tocar nos irmãos. O mock gravava um campo literal com
+// ponto no nome, e o segundo envio de /api/sync/push lia um documento que o
+// Firestore real nunca teria — o teste de conflito entre aparelhos passaria a
+// testar outra coisa a partir da segunda gravação.
+function expandirCaminhos(data) {
+  const out = {};
+  for (const k of Object.keys(data || {})) {
+    const partes = k.split('.');
+    let alvo = out;
+    for (let i = 0; i < partes.length - 1; i++) {
+      if (!alvo[partes[i]] || typeof alvo[partes[i]] !== 'object') alvo[partes[i]] = {};
+      alvo = alvo[partes[i]];
+    }
+    alvo[partes[partes.length - 1]] = data[k];
+  }
+  return out;
+}
+
 class DocRef {
   constructor(path) {
     this.path = path;
@@ -163,7 +182,7 @@ class DocRef {
       err.code = 5;
       throw err;
     }
-    return this.set(data, { merge: true });
+    return this.set(expandirCaminhos(data), { merge: true });
   }
   async delete() {
     store.docs.delete(this.path);

@@ -351,3 +351,52 @@ test('conta principal: a marcada; sem marca, a única; definir troca a flag', ()
   win.contas.push({ id: 'c_2', nome: 'Inter', tipo: 'banco' });
   assert.equal(win.telegramContaPrincipal(), null, 'duas contas e nenhuma marcada: não adivinha');
 });
+
+// A caixa do Telegram grava sem a pessoa tocar em nada, então só pode gravar
+// sobre a versão ATUAL da nuvem. Na volta do segundo plano o celular ainda
+// tem a cópia de horas atrás enquanto o re-pull não chega; aplicar ali gravava
+// a lista velha + o item do Telegram por cima do que o PC lançou no meio-tempo
+// (DIAGNOSTICO-SYNC.md, 21/12/2026).
+function appComCaixa(fresca) {
+  const win = app();
+  const chamadas = [];
+  win.AppliqueiFirebase = { auth: { currentUser: { uid: 'u1', getIdToken: async () => 't' } } };
+  const estado = { fresca };
+  win.AppliqueiCloudSync = {
+    pullInicialConcluido: () => true,
+    visaoDoServidorFresca: () => estado.fresca(),
+  };
+  win.telegramApi = (op, o) => {
+    chamadas.push({ op, metodo: (o && o.method) || 'GET' });
+    if (o && o.method === 'POST') return Promise.resolve({ ok: true });
+    return Promise.resolve({ itens: [item('tg9_1', MERCADO)] });
+  };
+  return { win, chamadas, estado };
+}
+
+test('caixa do Telegram não é aplicada sem visão fresca do servidor (pull ainda no ar)', async () => {
+  const { win, chamadas } = appComCaixa(() => false);
+  await win.telegramBuscarEAplicar();
+  assert.equal(chamadas.length, 0, 'nem lê a caixa');
+  assert.equal(win.transacoes.length, 0);
+});
+
+test('caixa do Telegram: se o re-pull começar enquanto a caixa é lida, não aplica nem confirma', async () => {
+  let n = 0;
+  // Fresca na primeira pergunta; o app voltou do segundo plano durante a leitura.
+  const { win, chamadas } = appComCaixa(() => n++ === 0);
+  await win.telegramBuscarEAplicar();
+  assert.deepEqual(
+    plano(chamadas.map((c) => c.metodo)),
+    ['GET'],
+    'leu, mas não confirmou (o item fica na caixa)'
+  );
+  assert.equal(win.transacoes.length, 0);
+});
+
+test('caixa do Telegram com visão fresca: aplica e confirma', async () => {
+  const { win, chamadas } = appComCaixa(() => true);
+  await win.telegramBuscarEAplicar();
+  assert.equal(win.transacoes.length, 1);
+  assert.deepEqual(plano(chamadas.map((c) => c.metodo)), ['GET', 'POST']);
+});

@@ -2262,7 +2262,12 @@ function mobLancExcluir(id, modo) {
   const t = transacoes.find((x) => String(x.id) === String(id));
   mobFolhaFechar();
   if (!t) return;
-  if (t.sonhoId || typeof executarDelecao !== 'function') return deletarTransacao(id);
+  // Parcela de sonho que ainda existe: exclui pelo sonho (deletarTransacao
+  // avisa). A de um sonho que sumiu segue com os meses escolhidos na folha —
+  // antes ia para o aviso "abra Meus sonhos", e lá não havia sonho (DIAGNOSTICO-SYNC.md).
+  const sonhoVivo =
+    typeof parcelaDeSonhoExistente === 'function' ? parcelaDeSonhoExistente(t) : !!t.sonhoId;
+  if (sonhoVivo || typeof executarDelecao !== 'function') return deletarTransacao(id);
   itemParaDeletar = t;
   executarDelecao(modo === 'todas' ? 'todas' : 'unica');
 }
@@ -2301,11 +2306,25 @@ function mobBaixarConta(id) {
     '" max="' +
     _mobEsc(hoje) +
     '"></span></label>' +
-    (nomeConta
-      ? '<div class="mf-info"><i class="ph ph-bank"></i><span>Sai de <b>' +
-        _mobEsc(nomeConta) +
-        '</b></span></div>'
-      : '') +
+    (typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t)
+      ? // Sem conta no lançamento: pergunta de onde sai (já na principal). Sem
+        // isto o pagamento ia para "A reconciliar" e o saldo do banco não mudava.
+        '<label class="mf-campo" for="input-pago-conta-' +
+        idEsc +
+        '">' +
+        (t.categoria === 'receita' ? 'Entra em' : 'Sai de') +
+        '<span class="mf-campo-caixa">' +
+        seletorContaBaixaHtml(
+          t,
+          'input-pago-conta-' + String(t.id),
+          'width:100%;border:0;background:transparent;font:inherit;color:inherit;'
+        ) +
+        '</span></label>'
+      : nomeConta
+        ? '<div class="mf-info"><i class="ph ph-bank"></i><span>Sai de <b>' +
+          _mobEsc(nomeConta) +
+          '</b></span></div>'
+        : '') +
     '<button type="button" class="mf-btn1" onclick="mobConfirmarBaixa(\'' +
     idEsc +
     '\')">Confirmar pagamento</button>' +

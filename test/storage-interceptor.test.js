@@ -174,3 +174,28 @@ test('sessionStorage compartilha o protótipo mas NÃO é interceptado', () => {
     'só o localStorage sincroniza; interceptar o sessionStorage geraria writes fantasma'
   );
 });
+
+// Entre aplicar a versão da nuvem e recarregar, as listas em memória do app
+// são as antigas: um salvamento nessa janela gravaria a lista velha por cima
+// da que acabou de chegar (DIAGNOSTICO-SYNC.md, 21/12/2026).
+test('com o sync recarregando, gravação em chave sincronizada é ignorada', () => {
+  const { sandbox, avisos, ls } = carregarUtils();
+  sandbox.localStorage.setItem('futurorico_transacoes', '["da-nuvem"]');
+  avisos.escritas.length = 0;
+  let bloqueado = true;
+  sandbox.AppliqueiCloudSync.escritaBloqueada = (k) => bloqueado && k === 'futurorico_transacoes';
+
+  sandbox.localStorage.setItem('futurorico_transacoes', '["lista-velha-em-memoria"]');
+  sandbox.localStorage.removeItem('futurorico_transacoes');
+  assert.equal(ls.store.get('futurorico_transacoes'), '["da-nuvem"]', 'a versão da nuvem fica');
+  assert.deepEqual(avisos.escritas, [], 'nada vai para o sync');
+  assert.deepEqual(avisos.remocoes, []);
+
+  // Outras chaves seguem gravando.
+  sandbox.localStorage.setItem('appliquei_auth_convidado', '1');
+  assert.equal(ls.store.get('appliquei_auth_convidado'), '1');
+
+  bloqueado = false;
+  sandbox.localStorage.setItem('futurorico_transacoes', '["depois"]');
+  assert.equal(ls.store.get('futurorico_transacoes'), '["depois"]');
+});

@@ -169,6 +169,10 @@ const syncPushBody = z
     idToken: z.string().min(20),
     keys: z.record(z.string(), z.string().nullable()),
     keyRevs: z.record(z.string(), z.number().int().positive()),
+    // Para cada chave enviada: o rev do SERVIDOR sobre o qual a cópia local foi
+    // montada (0 = este aparelho nunca viu a chave no servidor). Opcional para
+    // não derrubar quem ainda roda o app antigo.
+    baseRevs: z.record(z.string(), z.number().int().nonnegative()).optional(),
   })
   .strict();
 

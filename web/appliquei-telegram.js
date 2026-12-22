@@ -452,13 +452,37 @@ function telegramAvisar(r) {
   }
 }
 
+// A caixa do Telegram grava transações SEM a pessoa tocar em nada — então só
+// pode gravar sobre a versão atual da nuvem. "O primeiro pull terminou" não
+// basta: ele também é verdade depois de um pull que caiu para o cache ou
+// falhou, e na volta do segundo plano (quando esta caixa é lida) o celular
+// ainda tem a cópia de horas atrás enquanto o re-pull não chega. Aplicar ali
+// gravava a lista velha mais o item do Telegram, por cima do que o PC lançou
+// no meio-tempo (DIAGNOSTICO-SYNC.md, 21/12/2026). Os itens ficam na caixa e
+// entram na próxima leitura.
+var telegramReleitura = null;
+function telegramVisaoFresca() {
+  var cs = window.AppliqueiCloudSync;
+  if (!cs) return true; // sem sync (modo convidado/demonstração)
+  if (typeof cs.visaoDoServidorFresca === 'function') return !!cs.visaoDoServidorFresca();
+  return typeof cs.pullInicialConcluido !== 'function' || !!cs.pullInicialConcluido();
+}
+
+function telegramReler() {
+  if (telegramReleitura) return;
+  telegramReleitura = telegramSemPrender(
+    setTimeout(function () {
+      telegramReleitura = null;
+      if (document.visibilityState === 'visible') telegramBuscarEAplicar();
+    }, 4000)
+  );
+}
+
 function telegramBuscarEAplicar() {
   if (telegramAplicando) return Promise.resolve(null);
   if (!telegramUsuario()) return Promise.resolve(null);
-  var cs = window.AppliqueiCloudSync;
-  // Antes do primeiro pull o localStorage pode ser o de um aparelho vazio — e o
-  // pull termina recarregando a página. Aplicar agora seria gravar sobre nada.
-  if (cs && typeof cs.pullInicialConcluido === 'function' && !cs.pullInicialConcluido()) {
+  if (!telegramVisaoFresca()) {
+    telegramReler();
     return Promise.resolve(null);
   }
   telegramAplicando = true;
@@ -466,6 +490,12 @@ function telegramBuscarEAplicar() {
     .then(function (j) {
       var itens = (j && j.itens) || [];
       if (!itens.length) return null;
+      // A leitura da caixa leva um instante; nesse meio-tempo o app pode ter
+      // voltado do segundo plano e começado a puxar a nuvem. Confere de novo.
+      if (!telegramVisaoFresca()) {
+        telegramReler();
+        return null;
+      }
       var r = telegramAplicarItens(itens);
       telegramAvisar(r);
       if (!r.confirmar.length) return r;

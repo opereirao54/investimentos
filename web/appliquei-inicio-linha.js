@@ -1095,6 +1095,19 @@ function linPagarSemana(i) {
     return a.concat(e.idsAPagar);
   }, []);
   var n = s.pagaveis.length;
+  // Contas sem banco (e fatura de cartão sem conta pagadora) saem da conta
+  // padrão da baixa. Antes caíam em "A reconciliar" e o saldo do banco não mudava.
+  var principalSemana = linContaPrincipalDaBaixa();
+  var semConta = principalSemana
+    ? linTransacoes().some(function (t) {
+        return (
+          t &&
+          _lin.semana.indexOf(t.id) > -1 &&
+          typeof baixaPrecisaDeConta === 'function' &&
+          baixaPrecisaDeConta(t)
+        );
+      })
+    : false;
   var lista = s.pagaveis
     .map(function (e) {
       return (
@@ -1113,7 +1126,9 @@ function linPagarSemana(i) {
       linEsc(s.rotulo) +
       '</p><h3 class="mf-tit">Pagar as ' +
       n +
-      ' de uma vez</h3><p class="mf-txt">Ficam pagas com a data de hoje, cada uma saindo da conta dela. Pagou outro valor? Pague essa pelo botão dela.</p></div>' +
+      ' de uma vez</h3><p class="mf-txt">Ficam pagas com a data de hoje, cada uma saindo da conta dela' +
+      (semConta ? ' (as que não têm conta saem de ' + linEsc(principalSemana.nome) + ')' : '') +
+      '. Pagou outro valor? Pague essa pelo botão dela.</p></div>' +
       '<ul class="ln-folha-lista">' +
       lista +
       '</ul><div class="ln-folha-total"><span>Total</span><b class="valor-mascarado">' +
@@ -1125,6 +1140,12 @@ function linPagarSemana(i) {
       '<button type="button" class="mf-btn2" onclick="mobFolhaFechar()">Cancelar</button>',
     'Pagar as contas da semana'
   );
+}
+
+// A mesma conta que a folha de pagar já traz escolhida (contaPadraoDaBaixa).
+function linContaPrincipalDaBaixa() {
+  if (typeof contaPadraoDaBaixa === 'function') return contaPadraoDaBaixa();
+  return typeof telegramContaPrincipal === 'function' ? telegramContaPrincipal() : null;
 }
 
 function linConfirmarPagarSemana() {
@@ -1139,6 +1160,8 @@ function linConfirmarPagarSemana() {
       return x && x.id === id;
     });
     if (!t || t.pago) return;
+    // A conta de quem não tem vem de marcarTransacaoPaga (garantirContaDaBaixa),
+    // a mesma que a folha anunciou.
     marcarTransacaoPaga(t);
     pagas.push(t);
   });

@@ -137,3 +137,151 @@ test('rev IGUAL é duplicata (write gêmeo já gravado), não perda', async () =
   assert.equal(r.body.staleKeys[0].sentRev, r.body.staleKeys[0].serverRev);
   assert.equal(mainDoc().keys.futurorico_cartoes, 'x', 'o dado está gravado');
 });
+
+// ---------------------------------------------------------------------------
+// Conflito por base (DIAGNOSTICO-SYNC.md, 21/12/2026 — "sumiram lançamentos
+// que eu tinha feito"). Rev maior não prova que o aparelho viu a versão atual:
+// o celular com a cópia de ontem manda rev NOVO com o array VELHO. O cliente
+// passou a mandar `baseRevs` — o rev do servidor sobre o qual montou a cópia.
+// ---------------------------------------------------------------------------
+
+async function sendBase(keys, keyRevs, baseRevs) {
+  return call(push, { method: 'POST', body: { idToken: TOKEN, keys, keyRevs, baseRevs } });
+}
+
+test('gravação montada sobre base velha é recusada como conflito e NADA é escrito', async () => {
+  reset();
+  await sendBase(
+    { futurorico_transacoes: '[1,2]' },
+    { futurorico_transacoes: 2000 },
+    { futurorico_transacoes: 0 }
+  );
+  // O celular viu a versão 1000 (que nunca chegou a existir aqui: base velha)
+  // e grava agora, com rev novo.
+  const r = await sendBase(
+    { futurorico_transacoes: '[1]' },
+    { futurorico_transacoes: 9000 },
+    { futurorico_transacoes: 1000 }
+  );
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.accepted, 0);
+  assert.deepEqual(r.body.acceptedKeys, []);
+  assert.deepEqual(r.body.conflicts, [
+    { key: 'futurorico_transacoes', baseRev: 1000, serverRev: 2000, sentRev: 9000 },
+  ]);
+  assert.deepEqual(
+    r.body.rejected,
+    [],
+    'conflito não é recusa com perda: o aparelho mescla e reenvia'
+  );
+  assert.equal(
+    mainDoc().keys.futurorico_transacoes,
+    '[1,2]',
+    'o que o outro aparelho gravou continua lá'
+  );
+});
+
+test('base atual: gravação aceita e listada em acceptedKeys', async () => {
+  reset();
+  await sendBase(
+    { futurorico_transacoes: '[1]' },
+    { futurorico_transacoes: 2000 },
+    { futurorico_transacoes: 0 }
+  );
+  const r = await sendBase(
+    { futurorico_transacoes: '[1,2]' },
+    { futurorico_transacoes: 3000 },
+    { futurorico_transacoes: 2000 }
+  );
+  assert.deepEqual(r.body.acceptedKeys, ['futurorico_transacoes']);
+  assert.deepEqual(r.body.conflicts, []);
+  assert.equal(mainDoc().keys.futurorico_transacoes, '[1,2]');
+});
+
+test('base 0 (aparelho que nunca viu a chave) não troca a conta inteira pelo que tem', async () => {
+  reset();
+  await sendBase(
+    { futurorico_transacoes: '[1,2,3]' },
+    { futurorico_transacoes: 2000 },
+    { futurorico_transacoes: 0 }
+  );
+  const r = await sendBase(
+    { futurorico_transacoes: '[9]' },
+    { futurorico_transacoes: 5000 },
+    { futurorico_transacoes: 0 }
+  );
+  assert.equal(r.body.conflicts.length, 1);
+  assert.equal(mainDoc().keys.futurorico_transacoes, '[1,2,3]');
+});
+
+test('rev IGUAL com conteúdo DIFERENTE não é duplicata: dois aparelhos no mesmo milissegundo', async () => {
+  reset();
+  await sendBase(
+    { futurorico_transacoes: '["pc"]' },
+    { futurorico_transacoes: 5000 },
+    { futurorico_transacoes: 0 }
+  );
+  const r = await sendBase(
+    { futurorico_transacoes: '["cel"]' },
+    { futurorico_transacoes: 5000 },
+    { futurorico_transacoes: 0 }
+  );
+  assert.equal(
+    r.body.staleKeys.length,
+    0,
+    'não pode dizer "já está gravado" sobre a gravação do outro'
+  );
+  assert.equal(r.body.conflicts.length, 1);
+  assert.equal(mainDoc().keys.futurorico_transacoes, '["pc"]');
+});
+
+test('write gêmeo (mesmo rev, mesmo conteúdo) segue duplicata mesmo com base antiga', async () => {
+  reset();
+  await sendBase(
+    { futurorico_cartoes: 'x' },
+    { futurorico_cartoes: 5000 },
+    { futurorico_cartoes: 0 }
+  );
+  // O segundo caminho do mesmo write sai com a base de antes da resposta.
+  const r = await sendBase(
+    { futurorico_cartoes: 'x' },
+    { futurorico_cartoes: 5000 },
+    { futurorico_cartoes: 0 }
+  );
+  assert.deepEqual(r.body.conflicts, []);
+  assert.equal(r.body.staleKeys[0].kind, 'duplicate');
+});
+
+test('app antigo (sem baseRevs) segue a regra antiga: rev maior vence', async () => {
+  reset();
+  await send({ futurorico_cartoes: 'a' }, { futurorico_cartoes: 2000 });
+  const r = await send({ futurorico_cartoes: 'b' }, { futurorico_cartoes: 3000 });
+  assert.equal(r.body.accepted, 1);
+  assert.deepEqual(r.body.conflicts, []);
+  assert.equal(mainDoc().keys.futurorico_cartoes, 'b');
+});
+
+test('baseRevs com valor inválido é recusado pelo schema', async () => {
+  reset();
+  const r = await sendBase(
+    { futurorico_cartoes: 'a' },
+    { futurorico_cartoes: 2000 },
+    { futurorico_cartoes: -1 }
+  );
+  assert.equal(r.status, 400);
+});
+
+test('segundo push numa chave atualiza só ela (caminho com ponto = campo aninhado, como no Firestore)', async () => {
+  reset();
+  await sendBase(
+    { futurorico_a: '1', futurorico_b: '2' },
+    { futurorico_a: 1000, futurorico_b: 1000 },
+    {}
+  );
+  await sendBase({ futurorico_a: '3' }, { futurorico_a: 2000 }, { futurorico_a: 1000 });
+  const d = mainDoc();
+  assert.deepEqual(d.keys, { futurorico_a: '3', futurorico_b: '2' });
+  assert.deepEqual(d.keyRevs, { futurorico_a: 2000, futurorico_b: 1000 });
+  assert.ok(!('keys.futurorico_a' in d), 'nenhum campo literal com ponto no nome');
+});

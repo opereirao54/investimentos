@@ -394,9 +394,10 @@
         "contaId"
       ],
       "sintoma": "\"Gastei e o saldo do banco não mudou\" · aparece um bucket \"A reconciliar\" no Meu Patrimônio · saldo da instituição inflado.",
-      "prova": "test/integracao-inv01-gasto-desconta-conta.test.js",
+      "prova": "test/integracao-inv01-gasto-desconta-conta.test.js + test/baixa-conta-e-sonho-orfao.test.js",
       "status": "coberta",
-      "fragilidade": "A isenção por origemExterna é uma marca booleana num campo livre: qualquer produtor que a escreva numa transação que NÃO seja aporte abre um buraco por onde o gasto escapa da trava. Por isso a checagem é `ehAporte(cat) && t.origemExterna`, nunca a flag isolada — e há um teste que prova que despesa com a marca continua sendo acusada."
+      "fragilidade": "A isenção por origemExterna é uma marca booleana num campo livre: qualquer produtor que a escreva numa transação que NÃO seja aporte abre um buraco por onde o gasto escapa da trava. Por isso a checagem é `ehAporte(cat) && t.origemExterna`, nunca a flag isolada — e há um teste que prova que despesa com a marca continua sendo acusada.",
+      "historico": "22/12/2026: \"quitei a conta e não debitou\". A baixa (folha do celular, linha do Controle, \"pagar a semana\") marcava pago um lançamento sem conta identificável e o dinheiro ia para \"A reconciliar\". Agora a baixa pergunta de onde sai, já numa conta: a principal, senão a do último pagamento (contaPadraoDaBaixa), nunca \"Não sei agora\" por padrão (baixaPrecisaDeConta/seletorContaBaixaHtml); \"Não sei agora\" mantém o comportamento antigo."
     },
     {
       "id": "INV-02",
@@ -569,8 +570,9 @@
       ],
       "sintoma": "\"Apaguei o sonho e as parcelas continuam aparecendo no Controle.\"",
       "fragilidade": "A regra ingênua \"todo sonhoId aponta para um sonho\" está ERRADA e reprovaria o fluxo de manter histórico. O que distingue órfão de histórico é o campo pago.",
-      "prova": "test/integracao-inv10-sonho-compromisso-orfao.test.js",
-      "status": "coberta"
+      "prova": "test/integracao-inv10-sonho-compromisso-orfao.test.js + test/baixa-conta-e-sonho-orfao.test.js",
+      "status": "coberta",
+      "historico": "22/12/2026: parcela pendente cujo sonho sumiu (perdido na sobrescrita do sync, DIAGNOSTICO-SYNC.md) não podia ser excluída: o Controle mandava para \"Meus sonhos\", onde não havia sonho. A trava \"exclua pelo sonho\" vale só quando o sonho existe (parcelaDeSonhoExistente)."
     },
     {
       "id": "INV-11",
@@ -667,7 +669,8 @@
       "sintoma": "\"Paguei a fatura e o saldo do banco não mudou.\"",
       "cadeia": "CADEIA-03",
       "prova": "test/integracao-inv17-fatura-debita-pagadora.test.js",
-      "status": "coberta"
+      "status": "coberta",
+      "historico": "22/12/2026: cartão sem conta pagadora (ou com a pagadora apagada) baixava a fatura sem debitar banco nenhum (\"A reconciliar\"). Agora o modal da fatura pergunta \"Sai de\" e a conta escolhida vira a pagadora do cartão (seletorContaFaturaHtml/lembrarContaPagadora). Prova: test/baixa-conta-e-sonho-orfao.test.js."
     },
     {
       "id": "INV-18",
@@ -894,6 +897,37 @@
       "prova": "test/integracao-inv28-ajuste-saldo.test.js + test/conferir-saldo.test.js",
       "status": "coberta",
       "fragilidade": "Quem calcula caixa por conta fora de patrimonio.js (hoje: telegram-consultas.js, cópia server-side) tem de somar os ajustes também — uma terceira cópia que esqueça deles diverge do app sem erro."
+    },
+    {
+      "id": "INV-29",
+      "titulo": "Gravação feita sobre cópia velha não substitui a nuvem",
+      "regra": "Toda gravação enviada a /api/sync/push leva, por chave, o rev do servidor sobre o qual a cópia local foi montada (baseRevs). Se o servidor já passou dessa base, a gravação é recusada como conflito e NADA é escrito; o aparelho puxa, mescla em três vias (base × local × servidor) item a item pelo id e campo a campo, e só então reenvia. Nenhum caminho de envio escreve no documento sem passar por essa decisão (o set(merge) direto pelo SDK foi removido). Entre aplicar a versão da nuvem e recarregar a página, gravações em chaves sincronizadas são ignoradas (escritaBloqueada), e a caixa do Telegram só é aplicada com visão fresca do servidor (visaoDoServidorFresca).",
+      "gravidade": "critica",
+      "entidades": ["transacao", "conta", "sonho", "cartao"],
+      "arquivos": [
+        "web/appliquei-cloud-sync.js",
+        "api/sync/push.js",
+        "api/_lib/schemas.js",
+        "web/appliquei-utils.js",
+        "web/appliquei-telegram.js"
+      ],
+      "simbolos": [
+        "baseRevs",
+        "conflicts",
+        "acceptedKeys",
+        "applyRemoteSnapshot",
+        "mesclarValores",
+        "setBase",
+        "escritaBloqueada",
+        "visaoDoServidorFresca",
+        "telegramVisaoFresca",
+        "tratarRespostaPush"
+      ],
+      "sintoma": "\"Sumiram lançamentos de entrada, saída e cartão que eu tinha feito\" · \"a conta que eu paguei voltou a aparecer em atraso\" · \"as parcelas do sonho sumiram do Controle\".",
+      "historico": "21/12/2026, sem deploy no intervalo: todas as transações moram numa chave só e o servidor decidia por 'rev maior vence a chave inteira'. O celular que voltava do segundo plano com a cópia de horas antes gravava qualquer coisa (um 'Pagar', um item do Telegram) com rev NOVO e array VELHO, e o que o outro aparelho lançou no meio-tempo sumia. Ver DIAGNOSTICO-SYNC.md.",
+      "prova": "test/sync-conflito-aparelhos.test.js + test/sync-push-limits.test.js + test/storage-interceptor.test.js + test/telegram-aplicador.test.js",
+      "status": "coberta",
+      "fragilidade": "O rev é o relógio do aparelho: dois aparelhos no mesmo milissegundo empatam, então 'duplicata' exige o MESMO conteúdo, não só o mesmo rev. Qualquer caminho novo que escreva em users/{uid}/data/main sem baseRevs (Admin SDK, script, set direto) reabre o defeito. Uma chave nova que guarde lista sem campo id é mesclada pelo conteúdo do item — editar um item vira 'apaga o antigo + cria o novo', o que ainda não perde nada mas pode duplicar quando os dois lados editam."
     }
   ],
   "riscosConhecidos": [
