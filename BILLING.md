@@ -112,8 +112,16 @@ pedido já feito); a tela só desenha isso.
   novo". Um aviso de pagamento confirmado que chega depois, de uma cobrança já
   devolvida pelo app, é ignorado (não soma janela, crédito nem ciclo de cupom).
 - **Chave da API** precisa da permissão `PAYMENT_REFUND:WRITE`.
-- **Lacuna conhecida**: estorno feito à mão no painel da Asaas não revoga
-  `paidUntil` (ver `docs/PENDENCIAS-LANCAMENTO.md`). Prefira devolver pelo app.
+- **Estorno feito à mão no painel da Asaas** (22/12/2026): o webhook
+  `PAYMENT_REFUNDED` tira da janela o ciclo que voltou
+  (`paidUntilAfterRefundMs` em `api/_lib/access.js`): um ciclo, nunca abaixo
+  de agora, uma vez por cobrança (`estornosNaJanela`). Cobrança paga há mais
+  de 30 dias não tira nada (os dias dela já foram usados). Se sobra tempo
+  pago por outra cobrança (renovação antecipada), ele continua valendo. Os
+  dias grátis que faltavam voltam a ser avaliação. Antes, só o status
+  `REFUNDED` segurava o bloqueio, e o aviso seguinte (fatura apagada ou
+  criada) liberava a conta pela janela inteira. Testes:
+  `test/pagamentos-estorno-manual.test.js`.
 
 Testes: `test/pagamentos-arrependimento.test.js` (servidor, 15 cenários) e
 `test/arrependimento-tela.test.js` (o que a tela mostra). Na caça de furos,

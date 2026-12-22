@@ -27,7 +27,7 @@
 // na hora do pedido, e de novo no webhook PAYMENT_REFUNDED; as duas operações
 // são idempotentes.
 
-const { toMillis, paidUntilMs, TRIAL_DAYS } = require('./access');
+const { toMillis, paidUntilMs, fimAvaliacaoMs } = require('./access');
 const { reverseReferralCredit } = require('./credits');
 const { releaseAppliedCredits } = require('./billing-sync');
 
@@ -40,7 +40,6 @@ const JA_DEVOLVIDOS = new Set(['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRE
 // deixa tentar de novo em vez de travar o direito para sempre.
 const TRAVA_MS = 2 * 60 * 1000;
 const DESCRICAO = 'Desistência no prazo de 7 dias (CDC art. 49)';
-const DIA_MS = 86400 * 1000;
 // Cobranças que já seguiram (devolvidas ou a caminho): não entram de novo
 // numa segunda tentativa nem na conta do "quanto volta".
 const ITEM_RESOLVIDO = new Set(['devolvido', 'em_andamento', 'aguardando_conta']);
@@ -153,15 +152,6 @@ function paraTela(sit) {
   s.meios = Array.from(new Set((sit.pagamentos || []).map((p) => p.meio || 'UNDEFINED')));
   delete s.pagamentos;
   return s;
-}
-
-/** Fim da avaliação grátis, mesmo depois de o webhook do avulso apagá-lo. */
-function fimAvaliacaoMs(billing) {
-  if (!billing) return null;
-  const fim = toMillis(billing.trialEndsAt);
-  if (fim) return fim;
-  const inicio = toMillis(billing.trialStartsAt);
-  return inicio ? inicio + TRIAL_DAYS * DIA_MS : null;
 }
 
 /** Devolve UMA cobrança. Nunca lança: o resultado diz o que houve. */

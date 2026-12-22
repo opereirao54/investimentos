@@ -2,7 +2,12 @@ const { db, fieldValue, timestamp } = require('../_lib/firebase-admin');
 const { handler } = require('../_lib/handler');
 const asaas = require('../_lib/asaas');
 const { releaseAppliedCredits } = require('../_lib/billing-sync');
-const { nextPaidUntilMs } = require('../_lib/access');
+const {
+  nextPaidUntilMs,
+  paidUntilAfterRefundMs,
+  fimAvaliacaoMs,
+  toMillis,
+} = require('../_lib/access');
 const {
   applyPendingCreditsTo,
   pushCreditToOpenInvoice,
@@ -42,6 +47,15 @@ async function findBillingBySubscription(subscriptionId) {
 
 function userRefFromBilling(doc) {
   return doc.ref.parent.parent;
+}
+
+// Quando a cobrança foi paga, pelas datas que a Asaas manda (AAAA-MM-DD, no
+// horário de Brasília). null quando não veio nenhuma.
+function dataPagamentoMs(payment) {
+  const d = payment && (payment.confirmedDate || payment.paymentDate || payment.clientPaymentDate);
+  if (!d || !/^\d{4}-\d{2}-\d{2}/.test(String(d))) return null;
+  const ms = Date.parse(String(d).slice(0, 10) + 'T12:00:00-03:00');
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function paymentsCol(billingDoc) {
@@ -481,6 +495,42 @@ module.exports = handler({
             // "RECEIVED" e o gate ler como pago — a janela já foi revogada
             // e a assinatura parou; o usuário pede de novo pela tela.
             update.lastPaymentStatus = 'REFUND_REQUESTED';
+          }
+        }
+
+        // Estorno feito FORA do app (painel da Asaas): o ciclo que voltou sai
+        // da janela paga. Antes só o status REFUNDED segurava o bloqueio, e o
+        // aviso seguinte (fatura projetada apagada ou criada) trocava o status
+        // e a janela inteira liberava a conta de novo. O pedido feito pelo app
+        // já revogou a janela (arrependimento.js); cada cobrança tira uma vez.
+        const pedidoPeloApp = !!(
+          billing.reembolso &&
+          Array.isArray(billing.reembolso.itens) &&
+          billing.reembolso.itens.some((i) => i && i.id === payment.id)
+        );
+        const jaTirados = Array.isArray(billing.estornosNaJanela) ? billing.estornosNaJanela : [];
+        if (event === 'PAYMENT_REFUNDED' && !pedidoPeloApp && !jaTirados.includes(payment.id)) {
+          const agora = Date.now();
+          const depois = paidUntilAfterRefundMs(billing, dataPagamentoMs(payment), agora);
+          if (depois != null) {
+            const fimTrial = fimAvaliacaoMs(billing);
+            update.paidUntil = timestamp().fromMillis(depois);
+            update.estornosNaJanela = jaTirados.concat(payment.id).slice(-50);
+            update.ultimoEstornoNaJanela = {
+              paymentId: payment.id,
+              antesMs: toMillis(billing.paidUntil),
+              depoisMs: depois,
+              emMs: agora,
+            };
+            // Os dias grátis não iam junto com o dinheiro (o webhook do avulso
+            // apaga trialEndsAt ao confirmar o pagamento).
+            if (fimTrial && fimTrial > agora) update.trialEndsAt = timestamp().fromMillis(fimTrial);
+            // Sobrou tempo PAGO por outra cobrança (renovação antecipada):
+            // ele continua valendo, e o REFUNDED desta não pode bloqueá-lo.
+            if (depois > Math.max(agora, fimTrial || 0)) {
+              delete update.lastPaymentId;
+              delete update.lastPaymentStatus;
+            }
           }
         }
 

@@ -311,7 +311,17 @@ function verificar(mundo, opts = {}) {
       agora != null &&
       agora <= reemb.concluidoEmMs
     );
-    if (antes != null && agora != null && agora < antes && !revogadaNaDesistencia) {
+    // E o estorno feito no painel da Asaas: o ciclo que voltou sai da janela
+    // (paidUntilAfterRefundMs, no webhook PAYMENT_REFUNDED).
+    const ult = b.ultimoEstornoNaJanela || null;
+    const tiradaNoEstorno = !!(ult && agora != null && agora === ult.depoisMs);
+    if (
+      antes != null &&
+      agora != null &&
+      agora < antes &&
+      !revogadaNaDesistencia &&
+      !tiradaNoEstorno
+    ) {
       falhas.push(
         rotulo +
           ' PAG01 paidUntil ANDOU PARA TRÁS: ' +

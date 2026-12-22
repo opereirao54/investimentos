@@ -239,7 +239,9 @@ A ordem das regras importa e é deliberada:
 
 1. estorno/chargeback bloqueiam **mesmo dentro da janela paga** — o dinheiro voltou
    (exceção: estorno durante a avaliação grátis volta a `trial` até ela acabar;
-   chargeback não)
+   chargeback não). E o estorno tira o ciclo da janela (`paidUntilAfterRefundMs`
+   no webhook; a desistência pelo app já revogava): sem isso, o aviso seguinte
+   da Asaas trocava o status e a janela inteira liberava a conta de novo
 2. `OVERDUE` **não** bloqueia dentro da janela paga — a fatura vencida é a _seguinte_
 3. assinatura `ACTIVE` + pagamento confirmado → ativo
 4. trial vivo → `trial` (antes do ciclo pago, para a tela mostrar a avaliação)

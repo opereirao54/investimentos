@@ -65,6 +65,38 @@ function nextPaidUntilMs(billing, now = Date.now(), cycleMs = PAID_PERIOD_MS) {
   return base + cycleMs;
 }
 
+/** Fim da avaliação grátis, mesmo depois de o webhook do avulso apagá-lo. */
+function fimAvaliacaoMs(billing) {
+  if (!billing) return null;
+  const fim = toMillis(billing.trialEndsAt);
+  if (fim) return fim;
+  const inicio = toMillis(billing.trialStartsAt);
+  return inicio ? inicio + TRIAL_DAYS * 86400 * 1000 : null;
+}
+
+/**
+ * Janela paga depois de um estorno feito FORA do app (no painel da Asaas).
+ *
+ * O dinheiro de um ciclo voltou, então o ciclo sai da janela. Sem isto o
+ * acesso caía só porque o último status era REFUNDED — e o primeiro aviso
+ * seguinte da Asaas (uma fatura projetada apagada ou criada) trocava o status
+ * e a janela inteira, ainda em pé, liberava a conta de novo. O botão de
+ * desistência do app já revogava a janela (api/_lib/arrependimento.js).
+ *
+ * Tira UM ciclo, nunca abaixo de agora. Cobrança paga há mais de um ciclo
+ * não tira nada: os dias dela já foram usados (estornar um mês antigo não
+ * pode levar o mês que outra cobrança comprou). Na dúvida, a favor do
+ * usuário. Devolve null quando a janela não muda.
+ *
+ * @param {number|null} pagoEmMs quando a cobrança foi paga (null = agora)
+ */
+function paidUntilAfterRefundMs(billing, pagoEmMs, now = Date.now(), cycleMs = PAID_PERIOD_MS) {
+  const atual = billing ? paidUntilMs(billing) : null;
+  if (!atual || atual <= now) return null;
+  if (pagoEmMs && now - pagoEmMs >= cycleMs) return null;
+  return Math.max(now, atual - cycleMs);
+}
+
 /**
  * Acesso Pro concedido pelo admin (Superpoderes), sem pagamento por trás.
  *
@@ -218,4 +250,6 @@ module.exports = {
   toMillis,
   paidUntilMs,
   nextPaidUntilMs,
+  paidUntilAfterRefundMs,
+  fimAvaliacaoMs,
 };
