@@ -720,7 +720,30 @@ _storageProto.setItem = function (key, value) {
   return _interceptarSetItem(key, value);
 };
 
+// A versão da nuvem acabou de ser gravada no localStorage e a página vai
+// recarregar em instantes. Até lá, as listas em memória do app (transacoes,
+// sonhos, cartões…) são as ANTIGAS: um salvamento nessa janela gravaria a lista
+// velha por cima da que acabou de chegar — e com rev novo, venceria na nuvem.
+// Foi uma das portas do "sumiram lançamentos" (DIAGNOSTICO-SYNC.md, 21/12/2026).
+function _escritaBloqueadaPeloSync(key) {
+  try {
+    return !!(
+      window.AppliqueiCloudSync &&
+      typeof AppliqueiCloudSync.escritaBloqueada === 'function' &&
+      AppliqueiCloudSync.escritaBloqueada(key)
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 function _interceptarSetItem(key, value) {
+  if (_escritaBloqueadaPeloSync(key)) {
+    try {
+      console.warn('[Appliquei] gravação ignorada: recarregando com a versão da nuvem', key);
+    } catch (_) {}
+    return;
+  }
   // Migrações de boot reescrevem várias keys com o MESMO conteúdo (ex.: futurorico_transacoes
   // na linha 5470, futurorico_cartoes na 5432). Sem este short-circuit, o sync cloud
   // marcaria essas keys como "alteradas agora" e o pull subsequente perderia escritas
@@ -759,6 +782,7 @@ _storageProto.removeItem = function (key) {
 };
 
 function _interceptarRemoveItem(key) {
+  if (_escritaBloqueadaPeloSync(key)) return;
   var existed = false;
   if (_ehChaveApp(key)) {
     try {

@@ -12,6 +12,16 @@
 // Schema v2 LWW por-chave: aceita um payload {keys, keyRevs} e faz
 // merge transacional — só sobrescreve uma key se o rev recebido for
 // estritamente maior que o atual no servidor.
+//
+// CONFLITO (21/12/2026 — "sumiram lançamentos que eu tinha feito"): rev maior
+// não prova que o aparelho viu a versão atual. Todas as transações moram numa
+// chave só; o celular que volta do segundo plano com a cópia de ontem e paga
+// uma conta manda um rev NOVO com o array VELHO — e o que o PC lançou no
+// meio-tempo some. Por isso o cliente manda também `baseRevs`: o rev do
+// servidor sobre o qual montou a cópia. Se o servidor já passou dessa base, a
+// gravação é recusada como `conflicts` (nada é escrito) e o aparelho mescla
+// item a item com a versão atual antes de reenviar (web/appliquei-cloud-sync.js).
+// Sem `baseRevs` (app antigo em cache), vale a regra antiga.
 
 const { db, auth: adminAuth, fieldValue } = require('../_lib/firebase-admin');
 const { handler } = require('../_lib/handler');
@@ -60,6 +70,7 @@ module.exports = handler({
   bodySchema: syncPushBody,
   handle: async ({ res, body }) => {
     const { idToken, keys, keyRevs } = body;
+    const baseRevs = body.baseRevs || null;
 
     let decoded;
     try {
@@ -105,6 +116,12 @@ module.exports = handler({
       // durar. Com sentRev e serverRev dá para ver na hora se o problema é
       // relógio atrasado, pull que não chegou, ou rev preso.
       const staleKeys = [];
+      // Gravações montadas sobre uma versão que o servidor já passou (ver o
+      // cabeçalho). Vão com os dois revs: o aparelho precisa do serverRev para
+      // saber quando a mesclagem alcançou o servidor.
+      const conflicts = [];
+      // Quais chaves ESTE envio gravou — o cliente atualiza a base de cada uma.
+      const acceptedKeys = [];
       let accepted = 0;
       let count = 0;
 
@@ -147,13 +164,25 @@ module.exports = handler({
         //   curRev  >  rev  → 'superseded': outro device gravou algo mais novo.
         //     Aí o write DESTE aparelho foi realmente descartado, e quem salvou
         //     precisa saber.
+        //
+        // 'duplicate' exige o MESMO conteúdo, não só o mesmo rev: o rev é o
+        // relógio do aparelho em milissegundos, e dois aparelhos gravando no
+        // mesmo milissegundo empatam. Com rev igual e conteúdo diferente, era
+        // a gravação do outro aparelho que estava lá — e o cliente, lendo
+        // 'duplicate', dava a sua por salva (pego pelo teste de conflito).
+        const mesmoConteudo =
+          curRev === rev && (keys[k] == null ? !(k in curKeys) : curKeys[k] === keys[k]);
+        if (mesmoConteudo) {
+          staleKeys.push({ key: k, sentRev: rev, serverRev: curRev, kind: 'duplicate' });
+          return;
+        }
+        const temBase = !!baseRevs && Object.prototype.hasOwnProperty.call(baseRevs, k);
+        if (temBase && curRev > Number(baseRevs[k])) {
+          conflicts.push({ key: k, baseRev: Number(baseRevs[k]), serverRev: curRev, sentRev: rev });
+          return;
+        }
         if (curRev >= rev) {
-          staleKeys.push({
-            key: k,
-            sentRev: rev,
-            serverRev: curRev,
-            kind: curRev === rev ? 'duplicate' : 'superseded',
-          });
+          staleKeys.push({ key: k, sentRev: rev, serverRev: curRev, kind: 'superseded' });
           return;
         }
 
@@ -189,10 +218,19 @@ module.exports = handler({
           initRevs[k] = rev;
         }
         accepted++;
+        acceptedKeys.push(k);
       });
 
       if (accepted === 0)
-        return { accepted: 0, rejected, stale: staleKeys.length, staleKeys, docBytes: projected };
+        return {
+          accepted: 0,
+          acceptedKeys,
+          rejected,
+          stale: staleKeys.length,
+          staleKeys,
+          conflicts,
+          docBytes: projected,
+        };
 
       if (exists) {
         updateFields.schemaVersion = 2;
@@ -206,12 +244,22 @@ module.exports = handler({
           updatedAt: FV.serverTimestamp(),
         });
       }
-      return { accepted, rejected, stale: staleKeys.length, staleKeys, docBytes: projected };
+      return {
+        accepted,
+        acceptedKeys,
+        rejected,
+        stale: staleKeys.length,
+        staleKeys,
+        conflicts,
+        docBytes: projected,
+      };
     });
 
     return res.status(200).json({
       ok: true,
       accepted: result.accepted,
+      acceptedKeys: result.acceptedKeys,
+      conflicts: result.conflicts,
       stale: result.stale,
       staleKeys: result.staleKeys,
       docBytes: result.docBytes,

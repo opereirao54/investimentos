@@ -67,6 +67,10 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       recusado), `PAYMENT_DELETED` e `SUBSCRIPTION_DELETED` estão marcados
       (Asaas → Integrações → Webhooks).
 - [ ] **Backup do Firestore**: ativar backup diário e PITR no Google Cloud.
+      **Urgente** (21/12/2026): lançamentos de um usuário sumiram por
+      sobrescrita do sync (DIAGNOSTICO-SYNC.md) e não havia como recuperar
+      do servidor. O PITR guarda 7 dias; sem ele, o único caminho é um
+      aparelho que ainda tenha a cópia boa.
 - [ ] **Teto de gastos**: orçamento com alertas no Google Cloud (Firebase +
       Gemini) e, se Vercel Pro, Spend Management.
 - [ ] **E-mail verificado obrigatório**: rodar
@@ -141,6 +145,18 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
 
 ## Código ainda não feito
 
+- [ ] **Prova real do conserto do sync** (21/12/2026, DIAGNOSTICO-SYNC.md):
+      depois do deploy, lançar no PC, abrir o celular que ficou no bolso,
+      pagar uma conta antes de a tela atualizar e conferir no Firestore que
+      os dois ficaram.
+- [ ] **Backup que a pessoa baixa**: os Termos e as Dúvidas prometem um botão
+      de backup que não existe na tela (só aparece dentro de "Recomeçar do
+      zero" e "Excluir conta"), e `exportarDados()` não leva
+      `appliquei_sonhos`.
+- [ ] **`renderHistoricoAportesSonho` grava durante o render** (aportes
+      antigos sem id ganham id e `salvarSonhos()` roda ao desenhar). Uma vez
+      por aparelho; mover para a migração de boot.
+
 - [ ] **Estorno feito à mão no painel da Asaas não revoga a janela paga**
       (achado em 14/12/2026, já era assim antes do botão). O acesso cai
       porque o último pagamento fica `REFUNDED`, mas `paidUntil` continua
@@ -169,6 +185,16 @@ O código está pronto (26/10/2026); o resto é painel. Passo a passo completo e
       começa em zero.
 
 ## Feito
+
+- 22/12/2026 · branch `claude/pensive-heisenberg-iqk3kp` — **Sync deixa de
+  apagar o que outro aparelho lançou.** O celular com a cópia de horas antes
+  (volta do segundo plano, rede lenta, aparelho novo, caixa do Telegram)
+  gravava a lista velha por cima da nuvem, e sumiam lançamentos de cartão,
+  entrada e saída, o "pago" de contas e parcelas de sonho. Agora o servidor
+  recusa gravação feita sobre versão que ele já passou, e o aparelho mescla
+  item a item e campo a campo antes de reenviar; o envio direto pelo SDK saiu;
+  o app não grava na janela do reload; a caixa do Telegram espera a versão
+  atual. Sem endpoint novo. INV-29 no mapa de integrações.
 
 - 14/12/2026 · branch `claude/inspiring-cannon-d5f4fm` — **Desistência em 7
   dias pelo app** (CDC art. 49), no lugar do reembolso manual. Em Minha

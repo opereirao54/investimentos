@@ -57,6 +57,235 @@ var LAST_UID_KEY = 'appliquei_cloud_last_uid';
 var KEY_REVS_LS = 'appliquei_cloud_key_revs';
 var DELETIONS_LS = 'appliquei_cloud_deletions';
 
+// ===================================================================
+// BASE + MESCLAGEM (21/12/2026 — "sumiram lançamentos que eu tinha feito")
+// ===================================================================
+// Todas as transações moram numa chave só, e "o rev maior vence a chave
+// inteira". O celular que volta do segundo plano com a cópia de ontem, e paga
+// uma conta antes de o re-pull chegar, manda um rev NOVO com o array VELHO: o
+// que o PC lançou no meio-tempo some e o "pago" que ele marcou volta a "a
+// pagar". Medido em test/sync-conflito-aparelhos.test.js com este módulo e o
+// /api/sync/push reais, não deduzido.
+//
+// A BASE de uma chave é a versão do SERVIDOR sobre a qual a cópia local foi
+// montada: o rev e, nas chaves de lista/objeto, o conteúdo. Cada envio leva o
+// rev da base (`baseRevs`); se o servidor já passou dela, recusa como conflito
+// e este aparelho mescla em três vias — base, o que mudou aqui, o que mudou lá
+// — lançamento por lançamento e campo por campo, antes de reenviar.
+var BASE_REVS_LS = 'appliquei_cloud_base_revs';
+var BASE_VAL_PREFIX = 'appliquei_cloud_base::';
+// Chave → rev do servidor que recusou o nosso envio. Enquanto a base não
+// alcançar esse rev (pull + mesclagem), a chave não é reenviada: sem isto, um
+// pull que voltasse do cache reenviaria a mesma base velha em ciclo.
+var conflitos = {};
+// A cópia da nuvem já foi gravada no localStorage e a página vai recarregar.
+// Até lá, as listas EM MEMÓRIA do app (transacoes, sonhos…) são as antigas: se
+// o app salvar alguma coisa nessa janela, grava o array velho por cima do que
+// acabou de chegar — com base atual, o servidor aceitaria. Por isso as
+// gravações de chaves sincronizadas ficam bloqueadas até o reload.
+var recarregandoPorPull = false;
+
+function getBaseRevs() {
+  return readJsonMap(BASE_REVS_LS);
+}
+
+function getBase(k) {
+  var revs = getBaseRevs();
+  if (!Object.prototype.hasOwnProperty.call(revs, k)) return null;
+  var val = null;
+  try {
+    val = localStorage.getItem(BASE_VAL_PREFIX + k);
+  } catch (_) {}
+  return { rev: Number(revs[k]) || 0, val: val };
+}
+
+// Só lista ou objeto JSON vale guardar inteiro: é o que dá para mesclar. Um
+// número ou texto solto segue "o mais recente vence".
+function _valorMesclavel(s) {
+  if (s == null) return false;
+  var c = String(s).charAt(0);
+  if (c !== '[' && c !== '{') return false;
+  var v = _jsonOu(s, undefined);
+  return v !== undefined && v !== null && typeof v === 'object';
+}
+
+function setBase(k, rev, val) {
+  var m = getBaseRevs();
+  m[k] = rev;
+  writeJsonMap(BASE_REVS_LS, m);
+  try {
+    if (_valorMesclavel(val)) localStorage.setItem(BASE_VAL_PREFIX + k, String(val));
+    else localStorage.removeItem(BASE_VAL_PREFIX + k);
+  } catch (_) {
+    // Sem espaço para a cópia da base: a mesclagem cai para união (não perde
+    // nada, no pior caso ressuscita um item excluído).
+    try {
+      localStorage.removeItem(BASE_VAL_PREFIX + k);
+    } catch (__) {}
+  }
+}
+
+// Aparelho que já sincronizava antes desta versão: a base de cada chave é o
+// que ele tem, no rev que ele viu. Roda no attach, antes de qualquer gravação
+// desta sessão chegar ao sync.
+function semearBaseInicial() {
+  var revs = getLocalRevs();
+  var bases = getBaseRevs();
+  var mudou = false;
+  Object.keys(revs).forEach(function (k) {
+    if (!shouldSyncKey(k) || Object.prototype.hasOwnProperty.call(bases, k)) return;
+    var v = null;
+    try {
+      v = localStorage.getItem(k);
+    } catch (_) {}
+    bases[k] = revs[k];
+    mudou = true;
+    if (_valorMesclavel(v)) {
+      try {
+        localStorage.setItem(BASE_VAL_PREFIX + k, v);
+      } catch (_) {}
+    }
+  });
+  if (mudou) writeJsonMap(BASE_REVS_LS, bases);
+}
+
+function _jsonOu(s, padrao) {
+  try {
+    return JSON.parse(s);
+  } catch (_) {
+    return padrao;
+  }
+}
+
+function _ehObjeto(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function _igual(a, b) {
+  if (a === b) return true;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Identidade de um item numa lista: o `id` quando existe; senão o próprio
+// conteúdo. O sufixo #n separa repetições (dois itens com o mesmo id não
+// podem virar um só na mesclagem).
+function _chavesDaLista(arr) {
+  var cont = {};
+  return arr.map(function (it) {
+    var id =
+      _ehObjeto(it) && (typeof it.id === 'string' || typeof it.id === 'number') && it.id !== ''
+        ? 'i:' + String(it.id)
+        : 'c:' + JSON.stringify(it);
+    cont[id] = (cont[id] || 0) + 1;
+    return id + '#' + cont[id];
+  });
+}
+
+function _mesclarListas(b, l, r) {
+  var kb = _chavesDaLista(b);
+  var kl = _chavesDaLista(l);
+  var kr = _chavesDaLista(r);
+  var mb = {};
+  var ml = {};
+  var mr = {};
+  kb.forEach(function (k, i) {
+    mb[k] = b[i];
+  });
+  kl.forEach(function (k, i) {
+    ml[k] = l[i];
+  });
+  kr.forEach(function (k, i) {
+    mr[k] = r[i];
+  });
+  var tem = function (m, k) {
+    return Object.prototype.hasOwnProperty.call(m, k);
+  };
+  var out = [];
+  // Na ordem deste aparelho…
+  kl.forEach(function (k, i) {
+    var li = l[i];
+    if (tem(mr, k)) {
+      out.push(_mesclar3(tem(mb, k) ? mb[k] : undefined, li, mr[k]));
+    } else if (tem(mb, k)) {
+      // O outro aparelho excluiu. Se este não mexeu, a exclusão vale; se
+      // mexeu, fica — perder uma edição é pior que manter um item.
+      if (!_igual(li, mb[k])) out.push(li);
+    } else {
+      out.push(li); // novo daqui
+    }
+  });
+  // …e depois o que só o outro aparelho tem.
+  kr.forEach(function (k, i) {
+    if (tem(ml, k)) return;
+    var ri = r[i];
+    if (tem(mb, k)) {
+      // Este aparelho excluiu: vale, a não ser que o outro tenha mexido.
+      if (!_igual(ri, mb[k])) out.push(ri);
+    } else {
+      out.push(ri); // novo de lá
+    }
+  });
+  return out;
+}
+
+function _mesclarObjetos(b, l, r) {
+  var out = {};
+  var tem = function (o, k) {
+    return Object.prototype.hasOwnProperty.call(o, k);
+  };
+  var chaves = [];
+  var visto = {};
+  [l, r, b].forEach(function (o) {
+    Object.keys(o).forEach(function (k) {
+      if (!visto[k]) {
+        visto[k] = true;
+        chaves.push(k);
+      }
+    });
+  });
+  chaves.forEach(function (k) {
+    var inL = tem(l, k);
+    var inR = tem(r, k);
+    var inB = tem(b, k);
+    if (inL && inR) out[k] = _mesclar3(inB ? b[k] : undefined, l[k], r[k]);
+    else if (inL) {
+      if (!(inB && _igual(l[k], b[k]))) out[k] = l[k];
+    } else if (inR) {
+      if (!(inB && _igual(r[k], b[k]))) out[k] = r[k];
+    }
+  });
+  return out;
+}
+
+// Três vias: b = base (undefined = desconhecida → união), l = deste aparelho,
+// r = do servidor. Quem não mexeu cede para quem mexeu; os dois mexeram no
+// mesmo campo → fica o deste aparelho (a ação mais recente da pessoa aqui).
+function _mesclar3(b, l, r) {
+  if (_igual(l, r)) return l;
+  if (b !== undefined) {
+    if (_igual(l, b)) return r;
+    if (_igual(r, b)) return l;
+  }
+  if (Array.isArray(l) && Array.isArray(r) && (b === undefined || Array.isArray(b))) {
+    return _mesclarListas(b || [], l, r);
+  }
+  if (_ehObjeto(l) && _ehObjeto(r) && (b === undefined || _ehObjeto(b))) {
+    return _mesclarObjetos(b || {}, l, r);
+  }
+  return l;
+}
+
+// Mescla três textos JSON. Devolve o texto mesclado, ou null quando a chave
+// não é lista/objeto (aí quem chama aplica "o mais recente vence").
+function mesclarValores(baseStr, localStr, remotoStr) {
+  if (!_valorMesclavel(localStr) || !_valorMesclavel(remotoStr)) return null;
+  var l = _jsonOu(localStr, undefined);
+  var r = _jsonOu(remotoStr, undefined);
+  var b = _valorMesclavel(baseStr) ? _jsonOu(baseStr, undefined) : undefined;
+  if (Array.isArray(l) !== Array.isArray(r)) return null;
+  return JSON.stringify(_mesclar3(b, l, r));
+}
+
 function shouldSyncKey(key) {
   if (!key || typeof key !== 'string') return false;
   // Modo demonstração: nenhuma chave sobe — segunda trava, para o caso de o
@@ -161,120 +390,51 @@ function mainRef(uid) {
   return db.collection('users').doc(uid).collection('data').doc('main');
 }
 
-function collectDirtyPayload() {
-  var dirty = Object.keys(dirtyKeys);
-  var deletions = getLocalDeletions();
-  var keysOut = {};
-  var revsOut = {};
-  var localRevs = getLocalRevs();
-
-  dirty.forEach(function (k) {
-    if (!shouldSyncKey(k)) return;
-    var v;
-    try {
-      v = localStorage.getItem(k);
-    } catch (_) {
-      v = null;
-    }
-    if (v === null) return; // chave já não existe localmente: deixa para deletions
-    keysOut[k] = v;
-    revsOut[k] = localRevs[k] || Date.now();
-  });
-
-  Object.keys(deletions).forEach(function (k) {
-    if (!shouldSyncKey(k)) return;
-    keysOut[k] = firebase.firestore.FieldValue.delete();
-    revsOut[k] = deletions[k];
-  });
-
-  var dirtyList = Object.keys(keysOut);
-  var deletionList = Object.keys(deletions);
-  return {
-    hasAny: dirtyList.length > 0,
-    keys: keysOut,
-    keyRevs: revsOut,
-    dirtySnapshot: dirty.slice(),
-    deletionSnapshot: deletionList,
-  };
-}
-
+// Envio pelo debounce. Antes era um set(merge) direto no documento pelo SDK do
+// Firestore — e ele NÃO compara rev nem base: com a persistência offline ligada
+// (appliquei-firebase-init.js), uma gravação feita sem sinal ficava na fila do
+// SDK e era reenviada às cegas quando a rede voltava, sobrescrevendo o que outro
+// aparelho tinha gravado depois (inclusive o rev, que andava para trás). Agora
+// todo envio passa por /api/sync/push, o único lugar que decide quem vence.
 function flushPush() {
   timer = null;
-  // Sem visão FRESCA do servidor não arriscamos o push via SDK (set(merge)
-  // não compara rev e poderia sobrescrever uma key que outro device acabou de
-  // atualizar). Local fica preservado em localRevs/DELETIONS_LS e o próximo
-  // pullAndApply re-marca dirty. O egress dos writes não fica refém disto: o
-  // beacon (rev-safe no servidor) cobre essa janela.
-  if (!serverViewReady || pullInFlight) return;
-  var fb = window.AppliqueiFirebase;
-  if (!fb || !fb.ready || !fb.db || !fb.auth) return;
-  var u = fb.auth.currentUser;
-  if (!u) return;
-
-  var build = collectDirtyPayload();
-  if (!build.hasAny) {
-    pendingLocalWrite = false;
-    return;
-  }
-
-  var snapshotDirty = build.dirtySnapshot;
-  var snapshotDeletions = build.deletionSnapshot;
   pendingLocalWrite = false;
-  dirtyKeys = {};
-
-  var payload = {
-    keys: build.keys,
-    keyRevs: build.keyRevs,
-    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-    schemaVersion: 2,
-  };
-
-  mainRef(u.uid)
-    .set(payload, { merge: true })
-    .then(function () {
-      snapshotDeletions.forEach(function (k) {
-        removeLocalDeletion(k);
-      });
-    })
-    .catch(function (err) {
-      console.warn('[AppliqueiCloudSync] push', err);
-      // Restaura dirty para retry. Deletions já estão persistidas, não
-      // precisam de restore.
-      snapshotDirty.forEach(function (k) {
-        dirtyKeys[k] = true;
-      });
-      pendingLocalWrite = true;
-      // Antes: permission-denied/unauthenticated saíam em silêncio — o
-      // usuário via "Salvo às HH:MM" mas o doc nunca chegava no Firestore
-      // (regras bloqueavam). Agora avisamos explicitamente para que o
-      // usuário saiba que precisa reautenticar / renovar acesso.
-      if (typeof window.mostrarToast === 'function') {
-        if (err && err.code === 'permission-denied') {
-          window.mostrarToast(
-            'Sessão expirou ou acesso bloqueado: os dados ficaram salvos só neste dispositivo. Atualize a página e refaça o login.',
-            'erro'
-          );
-        } else if (err && err.code === 'unauthenticated') {
-          window.mostrarToast(
-            'Você precisa estar autenticado para sincronizar. Refaça o login e tente novamente.',
-            'erro'
-          );
-        } else {
-          window.mostrarToast(
-            'Não foi possível salvar na nuvem. Verifique a sua conexão com a internet.',
-            'erro'
-          );
-        }
-      }
-    });
+  if (conflitoSemMesclar()) pedirPull();
+  // Pull em curso: o settle dele reagenda o envio já com a base nova.
+  if (pullInFlight) return;
+  beaconFlushNow('debounce', false);
 }
 
+// Envio imediato pedido pelo app depois de um salvamento importante
+// (salvarTransacoes({flush:true}) e afins).
 function forceFlushNow() {
+  cancelarDebounce();
+  beaconFlushNow('force', false);
+}
+
+function cancelarDebounce() {
   if (timer) {
     clearTimeout(timer);
     timer = null;
   }
-  if (pendingLocalWrite) flushPush();
+  pendingLocalWrite = false;
+}
+
+// Alguma chave recusada por conflito cuja base ainda não alcançou o servidor?
+function conflitoSemMesclar() {
+  var revs = getBaseRevs();
+  return Object.keys(conflitos).some(function (k) {
+    return (Number(revs[k]) || 0) < conflitos[k];
+  });
+}
+
+function pedirPull() {
+  var fb = window.AppliqueiFirebase;
+  var u = fb && fb.auth && fb.auth.currentUser;
+  if (!u || pullInFlight) return;
+  try {
+    pullAndApply(u.uid, function () {});
+  } catch (_) {}
 }
 
 // -------------------------------------------------------------------
@@ -332,11 +492,17 @@ function buildBeaconPayload() {
   if (dirty.length === 0 && Object.keys(deletions).length === 0) return null;
 
   var localRevs = getLocalRevs();
+  var bases = getBaseRevs();
   var keysOut = {};
   var revsOut = {};
+  var baseOut = {};
 
   dirty.forEach(function (k) {
     if (!shouldSyncKey(k)) return;
+    var base = Number(bases[k]) || 0;
+    // Recusada por conflito e ainda não mesclada: reenviar agora seria mandar
+    // de novo a mesma base velha.
+    if (conflitos[k] && base < conflitos[k]) return;
     var v;
     try {
       v = localStorage.getItem(k);
@@ -346,17 +512,23 @@ function buildBeaconPayload() {
     if (v === null) return;
     keysOut[k] = v;
     revsOut[k] = localRevs[k] || Date.now();
+    // Sem base = este aparelho nunca viu a chave no servidor (aparelho novo, ou
+    // que lançou antes do primeiro pull). 0 faz o servidor recusar se a chave
+    // já existir lá — em vez de trocar a conta inteira pelo que tem aqui.
+    baseOut[k] = base;
   });
 
   Object.keys(deletions).forEach(function (k) {
     if (!shouldSyncKey(k)) return;
     // null no JSON é convertido em FieldValue.delete() pelo endpoint.
+    // Exclusão da chave inteira ("Recomeçar do zero") segue sem base: é a
+    // vontade explícita de apagar e vale a mais recente.
     keysOut[k] = null;
     revsOut[k] = deletions[k];
   });
 
   if (Object.keys(keysOut).length === 0) return null;
-  return { keys: keysOut, keyRevs: revsOut };
+  return { keys: keysOut, keyRevs: revsOut, baseRevs: baseOut };
 }
 
 // Transmissão de fato do beacon. Separada para podermos chamá-la tanto com o
@@ -398,29 +570,67 @@ function clearSyncFailure() {
   } catch (_) {}
 }
 
+// Um envio de página ativa por vez. Duas gravações seguidas com a resposta
+// da primeira ainda no ar mandariam a segunda com a base antiga — e o servidor
+// a recusaria como conflito com a própria gravação deste aparelho (resolve,
+// mas custa um pull inteiro). O envio de saída (keepalive) não espera: a aba
+// pode morrer.
+var envioNoAr = false;
+var envioNoArDesde = 0;
+// Conexão meia-aberta (comum no celular): o fetch nem resolve nem rejeita.
+// Passado este tempo, o envio pendurado é dado como perdido e a fila anda —
+// senão o sync ficaria parado até recarregar a página.
+var ENVIO_TETO_MS = 20000;
+var reenviarAoVoltar = false;
+var timerReenvio = null;
+
+function agendarReenvio(ms) {
+  if (timerReenvio) return;
+  timerReenvio = setTimeout(function () {
+    timerReenvio = null;
+    beaconFlushNow('retry', false);
+  }, ms || 15000);
+}
+
 function postBeacon(token, payload, reason, viaUnload) {
+  if (!viaUnload) {
+    if (envioNoAr && Date.now() - envioNoArDesde < ENVIO_TETO_MS) {
+      reenviarAoVoltar = true;
+      agendarReenvio(ENVIO_TETO_MS);
+      return;
+    }
+    envioNoAr = true;
+    envioNoArDesde = Date.now();
+  }
   var body = JSON.stringify({
     idToken: token,
     keys: payload.keys,
     keyRevs: payload.keyRevs,
+    baseRevs: payload.baseRevs || {},
   });
-  var sentN = Object.keys(payload.keys).length;
 
   // CAUSA RAIZ do "grava na web mas não no celular": fetch({keepalive:true}) e
   // navigator.sendBeacon têm limite de ~64KB de corpo no browser — ACIMA disso
   // o request falha em SILÊNCIO. futurorico_transacoes (todas as transações num
-  // único JSON) passa disso facilmente. Na web o push via SDK (sem limite de
-  // tamanho) tinha tempo de completar com o tab aberto; no celular, que congela
-  // rápido, só sobrava o beacon com keepalive — e ele morria pelo limite.
-  //
-  // Em página ATIVA (beacon eager) NÃO precisamos de keepalive: um fetch normal
-  // não tem limite de tamanho e o request já segue para o servidor mesmo que o
-  // tab vá a background logo depois (não dependemos de ler a resposta). Só no
-  // unload (visibility-hidden/pagehide) é que keepalive faz falta — e aí, se o
-  // corpo for grande, não o forçamos (cairia); o eager já terá enviado.
+  // único JSON) passa disso facilmente. Em página ATIVA não usamos keepalive (um
+  // fetch normal não tem limite e segue mesmo que a aba vá para segundo plano).
+  // Só no unload (visibility-hidden/pagehide) é que keepalive faz falta — e aí,
+  // se o corpo for grande, não o forçamos (cairia); o eager já terá enviado.
   var KEEPALIVE_MAX = 50 * 1024;
   var tooBigForKeepalive = body.length > KEEPALIVE_MAX;
   var useKeepalive = !!viaUnload && !tooBigForKeepalive;
+
+  var meuInicio = envioNoArDesde;
+  function fimDoEnvio() {
+    if (viaUnload) return;
+    // Um envio dado como perdido que resolve tarde não solta a vez de outro.
+    if (envioNoArDesde !== meuInicio) return;
+    envioNoAr = false;
+    if (reenviarAoVoltar) {
+      reenviarAoVoltar = false;
+      beaconFlushNow('fila', false);
+    }
+  }
 
   var sent = false;
   try {
@@ -437,107 +647,34 @@ function postBeacon(token, payload, reason, viaUnload) {
         .fetch('/api/sync/push', opts)
         .then(function (r) {
           if (!r.ok) {
-            console.warn('[AppliqueiCloudSync] beacon HTTP', r.status, reason || '');
+            console.warn('[AppliqueiCloudSync] push HTTP', r.status, reason || '');
             try {
               r.text().then(function (t) {
-                console.warn('[AppliqueiCloudSync] beacon body', t);
+                console.warn('[AppliqueiCloudSync] push body', t);
               });
             } catch (_) {}
-          } else {
-            // O endpoint responde 200 mesmo quando não grava nada, então HTTP ok
-            // não é prova de persistência: quem decide é `rejected`/`accepted`
-            // no corpo da resposta.
-            try {
-              r.json()
-                .then(function (j) {
-                  var rej = (j && j.rejected) || [];
-                  if (rej.length) {
-                    // O servidor recusou chaves nomeando o motivo. Isso é perda
-                    // de dado, não um detalhe de log — precisa gritar.
-                    var detalhe = rej
-                      .map(function (item) {
-                        return (
-                          item.key +
-                          ' (' +
-                          item.reason +
-                          (item.bytes ? ', ' + Math.round(item.bytes / 1024) + 'KB' : '') +
-                          ')'
-                        );
-                      })
-                      .join(', ');
-                    console.error(
-                      '[AppliqueiCloudSync] SERVIDOR RECUSOU',
-                      rej.length,
-                      'de',
-                      sentN,
-                      'keys —',
-                      detalhe
-                    );
-                    reportSyncFailure('Servidor recusou: ' + detalhe);
-                  } else if (j && j.accepted === 0 && sentN > 0 && j.stale) {
-                    // Só é perda quando o rev do servidor SUPERA o enviado.
-                    // Igualdade significa que este mesmo write já está gravado
-                    // pelo caminho gêmeo (SDK vs beacon disparam juntos com o
-                    // mesmo rev) — acusar erro aí seria alarme falso na cara do
-                    // usuário no exato momento em que o dado foi salvo.
-                    var superados = (j.staleKeys || []).filter(function (s) {
-                      return s.kind === 'superseded';
-                    });
-                    if (superados.length) {
-                      var det = superados
-                        .map(function (s) {
-                          return s.key + ' enviou=' + s.sentRev + ' servidor=' + s.serverRev;
-                        })
-                        .join(', ');
-                      console.error('[AppliqueiCloudSync] LWW descartou —', det);
-                      reportSyncFailure('Servidor tem versão mais recente: ' + det);
-                    } else {
-                      clearSyncFailure();
-                      console.log(
-                        '[AppliqueiCloudSync] beacon duplicado (write já gravado pelo SDK)',
-                        reason || ''
-                      );
-                    }
-                  } else if (j && j.accepted === 0 && sentN > 0) {
-                    // accepted:0 SEM rejeições e SEM stale não tem explicação
-                    // conhecida — não atribua a causa aqui. Foi um palpite errado
-                    // neste ponto ("conflito de rev") que mascarou o limite de
-                    // tamanho do servidor por quatro tentativas de correção.
-                    console.error(
-                      '[AppliqueiCloudSync] beacon aceitou 0 de',
-                      sentN,
-                      'keys sem motivo reportado — causa desconhecida. reason:',
-                      reason || ''
-                    );
-                    reportSyncFailure('Nenhuma alteração foi aceita pelo servidor.');
-                  } else {
-                    clearSyncFailure();
-                    console.log(
-                      '[AppliqueiCloudSync] beacon ok',
-                      reason || '',
-                      'accepted',
-                      j && j.accepted,
-                      'de',
-                      sentN,
-                      '(' + body.length + 'B, keepalive=' + useKeepalive + ')'
-                    );
-                  }
-                })
-                .catch(function () {
-                  console.log('[AppliqueiCloudSync] beacon ok', reason || '', sentN, 'keys');
-                });
-            } catch (_) {
-              console.log('[AppliqueiCloudSync] beacon ok', reason || '', sentN, 'keys');
-            }
+            if (r.status === 401) refreshIdTokenCache(window.AppliqueiFirebase);
+            reportSyncFailure('O servidor respondeu ' + r.status + '. Tentando de novo.');
+            agendarReenvio();
+            return;
           }
+          // O endpoint responde 200 mesmo quando não grava nada: quem decide é o
+          // corpo (acceptedKeys / conflicts / rejected / staleKeys).
+          return r.json().then(function (j) {
+            tratarRespostaPush(j || {}, payload, reason, body.length, useKeepalive);
+          });
         })
         .catch(function (e) {
-          console.warn('[AppliqueiCloudSync] beacon fetch', reason || '', e && (e.message || e));
-        });
+          console.warn('[AppliqueiCloudSync] push fetch', reason || '', e && (e.message || e));
+          // Sem rede: fica sujo e tenta de novo (e no evento 'online').
+          agendarReenvio();
+        })
+        .then(fimDoEnvio, fimDoEnvio);
     }
   } catch (e) {
     sent = false;
-    console.warn('[AppliqueiCloudSync] beacon fetch threw', e && (e.message || e));
+    console.warn('[AppliqueiCloudSync] push fetch threw', e && (e.message || e));
+    fimDoEnvio();
   }
 
   // Fallback sendBeacon: só quando o fetch não pôde ser usado E o corpo cabe no
@@ -555,6 +692,112 @@ function postBeacon(token, payload, reason, viaUnload) {
       console.warn('[AppliqueiCloudSync] sendBeacon', e && (e.message || e));
     }
   }
+}
+
+// O que a resposta do servidor muda aqui:
+//  - gravada (acceptedKeys, ou 'duplicate' = o mesmo write já estava lá): a
+//    base passa a ser o que foi enviado; a chave deixa de estar suja se
+//    nada mais foi gravado depois;
+//  - conflito (montada sobre base velha) ou 'superseded' (outro aparelho
+//    gravou rev maior): nada foi escrito — puxa, mescla e reenvia;
+//  - recusada com motivo (tamanho, chave inválida): perda de dado, grita.
+function tratarRespostaPush(j, payload, reason, bytes, keepalive) {
+  var enviadas = Object.keys(payload.keys);
+  var gravadas = {};
+  (j.acceptedKeys || []).forEach(function (k) {
+    gravadas[k] = true;
+  });
+  var stale = j.staleKeys || [];
+  stale.forEach(function (s) {
+    if (s.kind === 'duplicate') gravadas[s.key] = true;
+  });
+  // Servidor anterior a acceptedKeys: aceitou tudo o que não recusou.
+  if (!j.acceptedKeys && j.accepted === enviadas.length) {
+    enviadas.forEach(function (k) {
+      gravadas[k] = true;
+    });
+  }
+
+  var localRevs = getLocalRevs();
+  var deletions = getLocalDeletions();
+  var bases = getBaseRevs();
+  Object.keys(gravadas).forEach(function (k) {
+    var rev = payload.keyRevs[k];
+    var v = payload.keys[k];
+    if (v === null || v === undefined) {
+      if (deletions[k] && deletions[k] <= rev) removeLocalDeletion(k);
+    }
+    // Resposta atrasada: um pull pode já ter trazido versão mais nova do
+    // servidor como base. Não a faz andar para trás.
+    if ((Number(bases[k]) || 0) < rev) setBase(k, rev, v === undefined ? null : v);
+    if (conflitos[k] && conflitos[k] <= rev) delete conflitos[k];
+    if ((Number(localRevs[k]) || 0) <= rev) delete dirtyKeys[k];
+  });
+
+  var precisaMesclar = false;
+  (j.conflicts || []).forEach(function (c) {
+    conflitos[c.key] = Math.max(conflitos[c.key] || 0, Number(c.serverRev) || 0);
+    precisaMesclar = true;
+  });
+  stale.forEach(function (s) {
+    if (s.kind !== 'superseded') return;
+    conflitos[s.key] = Math.max(conflitos[s.key] || 0, Number(s.serverRev) || 0);
+    precisaMesclar = true;
+  });
+
+  var rej = j.rejected || [];
+  if (rej.length) {
+    // O servidor recusou chaves nomeando o motivo. Isso é perda de dado, não
+    // um detalhe de log — precisa gritar.
+    var detalhe = rej
+      .map(function (item) {
+        return (
+          item.key +
+          ' (' +
+          item.reason +
+          (item.bytes ? ', ' + Math.round(item.bytes / 1024) + 'KB' : '') +
+          ')'
+        );
+      })
+      .join(', ');
+    console.error(
+      '[AppliqueiCloudSync] SERVIDOR RECUSOU',
+      rej.length,
+      'de',
+      enviadas.length,
+      'keys —',
+      detalhe
+    );
+    reportSyncFailure('Servidor recusou: ' + detalhe);
+  } else if (precisaMesclar) {
+    console.log(
+      '[AppliqueiCloudSync] outro aparelho gravou antes — mesclando',
+      Object.keys(conflitos).join(', ')
+    );
+  } else if (Object.keys(gravadas).length === 0 && enviadas.length > 0) {
+    // Nada gravado, sem recusa e sem conflito: não tem explicação conhecida —
+    // não atribua a causa aqui (um palpite errado neste ponto mascarou o teto
+    // de tamanho do servidor por quatro tentativas de correção).
+    console.error(
+      '[AppliqueiCloudSync] push aceitou 0 de',
+      enviadas.length,
+      'keys sem motivo. reason:',
+      reason || ''
+    );
+    reportSyncFailure('Nenhuma alteração foi aceita pelo servidor.');
+  } else {
+    clearSyncFailure();
+    console.log(
+      '[AppliqueiCloudSync] push ok',
+      reason || '',
+      Object.keys(gravadas).length,
+      'de',
+      enviadas.length,
+      '(' + bytes + 'B, keepalive=' + keepalive + ')'
+    );
+  }
+
+  if (precisaMesclar) pedirPull();
 }
 
 // Caminho rápido para iOS: dispara um POST que sobrevive ao kill do tab.
@@ -641,43 +884,110 @@ function applyRemoteSnapshot(snap, opts) {
     allRemoteKeys[k] = true;
   });
 
+  var mesclou = false;
   applyingPull = true;
   try {
     Object.keys(allRemoteKeys).forEach(function (k) {
       if (!shouldSyncKey(k)) return;
       var rRev = remoteRevs[k] || fallbackRev;
-      var lRev = localRevs[k] || 0;
-      // Empate vai para o local: protege writes feitos durante o pull
-      // inicial (que carimbam localRev = Date.now() > 0, enquanto remoto
-      // ainda tem o rev antigo).
-      if (rRev <= lRev) return;
-      // Se a deleção local é mais recente, mantém para propagar.
-      if (localDeletions[k] && localDeletions[k] >= rRev) return;
+      var base = getBase(k);
+      var baseRev = base ? base.rev : 0;
+      // Esta versão do servidor (ou uma mais nova) já está incorporada aqui.
+      // Antes a comparação era com o rev LOCAL ("empate vai para o local"):
+      // qualquer gravação local, mesmo feita sobre a cópia de ontem, carimbava
+      // um rev novo e passava a ignorar a versão do servidor — que era então
+      // sobrescrita no push seguinte. É o defeito de 21/12/2026.
+      if (rRev <= baseRev) return;
 
+      var lRev = localRevs[k] || 0;
       var isTombstone = !(k in remoteKeys) || remoteKeys[k] === undefined || remoteKeys[k] === null;
+      var remoto = isTombstone ? null : String(remoteKeys[k]);
+      var cur = null;
+      try {
+        cur = localStorage.getItem(k);
+      } catch (_) {}
+      // Mudou aqui desde a base? (gravação ou exclusão local ainda não enviada)
+      var mudouAqui = lRev > baseRev || (localDeletions[k] || 0) > baseRev;
 
       try {
-        if (isTombstone) {
-          if (localStorage.getItem(k) !== null) {
-            localStorage.removeItem(k);
+        if (!mudouAqui) {
+          // Nada pendente aqui: a versão do servidor entra como está.
+          if (isTombstone) {
+            if (cur !== null) {
+              localStorage.removeItem(k);
+              changed++;
+            }
+          } else if (!storageValuesEqual(cur, remoto)) {
+            localStorage.setItem(k, remoto);
             changed++;
           }
-        } else {
-          var next = remoteKeys[k];
-          var cur = localStorage.getItem(k);
-          if (!storageValuesEqual(cur, next)) {
-            localStorage.setItem(k, String(next));
-            changed++;
-          }
+          localRevs[k] = rRev;
+          revsTouched = true;
+          setBase(k, rRev, remoto);
+          if (localDeletions[k] && localDeletions[k] < rRev) removeLocalDeletion(k);
+          return;
         }
+
+        // Os dois lados mudaram desde a base.
+        var mesclado =
+          !isTombstone && cur !== null ? mesclarValores(base && base.val, cur, remoto) : null;
+        if (mesclado === null) {
+          // Exclusão da chave inteira, ou valor solto (número, texto): vale o
+          // mais recente, como sempre foi.
+          var localVence = lRev >= rRev || (localDeletions[k] || 0) >= rRev;
+          if (!localVence) {
+            if (isTombstone) {
+              if (cur !== null) {
+                localStorage.removeItem(k);
+                changed++;
+              }
+            } else if (!storageValuesEqual(cur, remoto)) {
+              localStorage.setItem(k, remoto);
+              changed++;
+            }
+            localRevs[k] = rRev;
+            revsTouched = true;
+            if (localDeletions[k]) removeLocalDeletion(k);
+            setBase(k, rRev, remoto);
+            return;
+          }
+          // O local fica e é reenviado sobre a base nova.
+          setBase(k, rRev, remoto);
+          if (cur !== null) {
+            if (lRev <= rRev) {
+              localRevs[k] = Math.max(nextRev(k), rRev + 1);
+              revsTouched = true;
+            }
+            dirtyKeys[k] = true;
+            mesclou = true;
+          }
+          return;
+        }
+
+        // Lista/objeto: mescla item a item, campo a campo.
+        setBase(k, rRev, remoto);
+        if (storageValuesEqual(mesclado, remoto)) {
+          // O que havia aqui já está todo lá: nada a reenviar.
+          if (!storageValuesEqual(cur, remoto)) {
+            localStorage.setItem(k, remoto);
+            changed++;
+          }
+          localRevs[k] = rRev;
+          revsTouched = true;
+          delete dirtyKeys[k];
+          return;
+        }
+        if (!storageValuesEqual(cur, mesclado)) {
+          localStorage.setItem(k, mesclado);
+          changed++;
+        }
+        localRevs[k] = Math.max(nextRev(k), rRev + 1);
+        revsTouched = true;
+        dirtyKeys[k] = true;
+        mesclou = true;
+        console.log('[AppliqueiCloudSync] mesclado com o outro aparelho:', k);
       } catch (e) {
         console.warn('[AppliqueiCloudSync] apply key', k, e);
-      }
-
-      localRevs[k] = rRev;
-      revsTouched = true;
-      if (localDeletions[k] && localDeletions[k] < rRev) {
-        removeLocalDeletion(k);
       }
     });
   } finally {
@@ -720,8 +1030,15 @@ function applyRemoteSnapshot(snap, opts) {
   if (hasLocalNewer || Object.keys(getLocalDeletions()).length > 0) {
     schedulePush();
   }
+  // A mesclagem precisa chegar ao servidor antes do reload (1,5 s): o envio
+  // do debounce (2 s) chegaria tarde. Se não der tempo, o boot seguinte
+  // reenvia (o rev local ficou acima da base).
+  if (mesclou) scheduleBeacon('mesclagem');
 
   if (changed > 0) {
+    // Daqui ao reload, as listas em memória do app são as antigas: bloqueia
+    // gravações nas chaves sincronizadas (ver recarregandoPorPull).
+    recarregandoPorPull = true;
     var msg =
       (opts && opts.reloadMessage) || 'Dados atualizados em outro dispositivo. Recarregando…';
     if (typeof window.mostrarToast === 'function') {
@@ -732,6 +1049,14 @@ function applyRemoteSnapshot(snap, opts) {
         window.location.reload();
       } catch (_) {}
     }, 1500);
+    // A trava de gravação só se desfaz com o reload. Se ele não aconteceu
+    // (webview que ignora a chamada), tenta de novo em vez de destravar com as
+    // listas velhas ainda em memória.
+    setTimeout(function () {
+      try {
+        window.location.reload();
+      } catch (_) {}
+    }, 10000);
   }
   return changed;
 }
@@ -973,6 +1298,17 @@ function clearUserScopedKeys() {
     localStorage.removeItem('appliquei_cloud_applied_rev'); // legado v1
     localStorage.removeItem(KEY_REVS_LS);
     localStorage.removeItem(DELETIONS_LS);
+    // Base da mesclagem: é do usuário anterior.
+    var baseKeys = [];
+    for (var j = 0; j < localStorage.length; j++) {
+      var bk = localStorage.key(j);
+      if (bk && bk.indexOf(BASE_VAL_PREFIX) === 0) baseKeys.push(bk);
+    }
+    baseKeys.forEach(function (bk) {
+      localStorage.removeItem(bk);
+    });
+    localStorage.removeItem(BASE_REVS_LS);
+    conflitos = {};
   } catch (_) {}
 }
 
@@ -983,6 +1319,9 @@ function attach() {
   if (!fb || !fb.ready || !fb.auth) return;
   if (authHooked) return;
   authHooked = true;
+  try {
+    semearBaseInicial();
+  } catch (_) {}
   fb.auth.onAuthStateChanged(onUser);
   startIdTokenCache(fb);
 }
@@ -1007,15 +1346,19 @@ attachWhenReady();
 // ===================================================================
 function onVisibilityChange() {
   if (document.visibilityState === 'hidden') {
-    // Beacon primeiro: dispara o request HTTP que sobrevive ao kill do tab.
-    // forceFlushNow é o caminho rápido enquanto o SDK ainda corre.
+    // Dispara agora o request HTTP que sobrevive ao kill do tab. Ele leva
+    // tudo o que está sujo, então o envio do debounce fica sem objeto.
     if (beaconTimer) {
       clearTimeout(beaconTimer);
       beaconTimer = null;
     }
+    cancelarDebounce();
+    // O que este aparelho viu do servidor envelhece a partir de agora: na
+    // volta, só o re-pull (ou o tempo-real) torna a visão fresca de novo. Quem
+    // grava sozinho a partir dela (caixa do Telegram) espera por isso.
+    serverViewReady = false;
     // Unload → keepalive (sobrevive ao kill do tab; limitado a ~64KB).
     beaconFlushNow('visibility-hidden', true);
-    forceFlushNow();
   } else if (document.visibilityState === 'visible') {
     var u =
       window.AppliqueiFirebase && AppliqueiFirebase.auth && AppliqueiFirebase.auth.currentUser;
@@ -1031,8 +1374,8 @@ function onPageHide() {
     clearTimeout(beaconTimer);
     beaconTimer = null;
   }
+  cancelarDebounce();
   beaconFlushNow('pagehide', true);
-  forceFlushNow();
 }
 
 try {
@@ -1083,6 +1426,21 @@ window.AppliqueiCloudSync = {
   pullInicialConcluido: function () {
     return initialPullDone === true;
   },
+  // Já tivemos uma visão do SERVIDOR (não do cache), não há pull em curso e a
+  // página não está prestes a recarregar? Quem vai gravar a partir do que tem
+  // em memória sem a pessoa pedir — a caixa do Telegram — espera por isto:
+  // aplicar sobre a cópia de ontem é o que apagava lançamentos.
+  visaoDoServidorFresca: function () {
+    return serverViewReady === true && !pullInFlight && !recarregandoPorPull;
+  },
+  // O interceptador de setItem (appliquei-utils.js) pergunta antes de gravar.
+  // Verdadeiro na janela entre aplicar a versão da nuvem e o reload: as listas
+  // em memória do app ainda são as antigas e gravariam por cima.
+  escritaBloqueada: function (key) {
+    return recarregandoPorPull === true && !applyingPull && shouldSyncKey(key);
+  },
+  // Para os testes de mesclagem.
+  _mesclarValores: mesclarValores,
   // Limpa todas as chaves sincronizáveis do localStorage. Chamado pelo
   // gate de billing quando o backend reporta access.status === 'blocked'
   // para que remover o modal via DevTools não dê acesso ao cache local.

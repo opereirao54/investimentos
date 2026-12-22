@@ -257,7 +257,13 @@ test('beacon obtém o ID token sob demanda quando ainda não está cacheado', as
   );
 });
 
-test('push via SDK fica gateado até visão fresca do servidor; beacon cobre a janela', async () => {
+// Antes havia um segundo caminho de envio: set(merge) direto no documento pelo
+// SDK do Firestore, gateado até a visão fresca do servidor. Ele não comparava
+// rev nem base — com a persistência offline, uma gravação feita sem sinal era
+// reenviada às cegas quando a rede voltava, por cima do que outro aparelho
+// gravou depois (DIAGNOSTICO-SYNC.md, 21/12/2026). Agora TODO envio passa por
+// /api/sync/push, que decide quem vence.
+test('envio do debounce passa pelo endpoint; nunca grava direto no documento pelo SDK', async () => {
   const h = load();
   h.fireAuth();
   h.resolveIdTokens();
@@ -266,19 +272,19 @@ test('push via SDK fica gateado até visão fresca do servidor; beacon cobre a j
   h.write('futurorico_transacoes', JSON.stringify([{ id: 2 }]));
   h.hidden();
   await flush();
-
-  // Antes de ver o servidor: beacon enviou, mas o SDK set() NÃO foi arriscado.
   assert.ok(h.beaconPosts.length >= 1, 'beacon enviou na janela pré-pull');
-  assert.equal(h.sdkSets.length, 0, 'SDK set() não deve ocorrer antes da visão do servidor');
 
-  // Servidor responde (doc inexistente → semeia). Agora serverViewReady=true.
   h.resolveServerGet({ exists: false });
   await flush();
-
-  // Um flush manual agora deve empurrar via SDK (caminho secundário liberado).
+  h.write('futurorico_transacoes', JSON.stringify([{ id: 2 }, { id: 3 }]));
   h.api.flushNow();
+  h.api.forceFlush();
   await flush();
-  assert.ok(h.sdkSets.length >= 1, 'após visão do servidor, o SDK push deve funcionar');
+
+  assert.equal(h.sdkSets.length, 0, 'nenhum set() direto no documento');
+  const ultimo = h.beaconPosts.filter((p) => p.url === '/api/sync/push').pop();
+  assert.deepEqual(JSON.parse(ultimo.keys.futurorico_transacoes), [{ id: 2 }, { id: 3 }]);
+  assert.ok(ultimo.baseRevs, 'o envio leva a base de cada chave');
 });
 
 test('pagehide também dispara o beacon na janela pré-pull', async () => {
