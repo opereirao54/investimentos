@@ -94,6 +94,10 @@ async function abrir(page) {
   await page.route(/chartjs-plugin-datalabels/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: '' })
   );
+  // Sem Firebase: no CI o SDK carrega e, sem ninguém logado, avisa "sem
+  // usuário" — e o sync limpa os dados do aparelho, como no "sair da conta".
+  // O backup leria o aparelho já vazio. Em produção sempre há alguém logado.
+  await page.route(/gstatic\.com\/firebasejs/, (r) => r.abort());
   await page.addInitScript(semGraficos);
   await page.addInitScript(semear);
   await page.goto(APP, { waitUntil: 'domcontentloaded' });
