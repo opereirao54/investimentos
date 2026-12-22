@@ -1095,8 +1095,8 @@ function linPagarSemana(i) {
     return a.concat(e.idsAPagar);
   }, []);
   var n = s.pagaveis.length;
-  // Contas sem banco saem da principal (a mesma regra do lançamento rápido).
-  // Antes caíam em "A reconciliar" e o saldo do banco não mudava.
+  // Contas sem banco (e fatura de cartão sem conta pagadora) saem da conta
+  // padrão da baixa. Antes caíam em "A reconciliar" e o saldo do banco não mudava.
   var principalSemana = linContaPrincipalDaBaixa();
   var semConta = principalSemana
     ? linTransacoes().some(function (t) {
@@ -1142,7 +1142,9 @@ function linPagarSemana(i) {
   );
 }
 
+// A mesma conta que a folha de pagar já traz escolhida (contaPadraoDaBaixa).
 function linContaPrincipalDaBaixa() {
+  if (typeof contaPadraoDaBaixa === 'function') return contaPadraoDaBaixa();
   return typeof telegramContaPrincipal === 'function' ? telegramContaPrincipal() : null;
 }
 
@@ -1159,9 +1161,10 @@ function linConfirmarPagarSemana() {
       return x && x.id === id;
     });
     if (!t || t.pago) return;
-    if (principal && typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t))
-      t.contaId = principal.id;
+    var precisa =
+      !!principal && typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t);
     marcarTransacaoPaga(t);
+    if (precisa) t.contaId = principal.id;
     pagas.push(t);
   });
   // Os efeitos (aporte do sonho, posição do compromisso) depois de todas

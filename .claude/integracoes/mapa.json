@@ -397,7 +397,7 @@
       "prova": "test/integracao-inv01-gasto-desconta-conta.test.js + test/baixa-conta-e-sonho-orfao.test.js",
       "status": "coberta",
       "fragilidade": "A isenção por origemExterna é uma marca booleana num campo livre: qualquer produtor que a escreva numa transação que NÃO seja aporte abre um buraco por onde o gasto escapa da trava. Por isso a checagem é `ehAporte(cat) && t.origemExterna`, nunca a flag isolada — e há um teste que prova que despesa com a marca continua sendo acusada.",
-      "historico": "22/12/2026: \"quitei a conta e não debitou\". A baixa (folha do celular, linha do Controle, \"pagar a semana\") marcava pago um lançamento sem conta identificável e o dinheiro ia para \"A reconciliar\". Agora a baixa pergunta de onde sai, já na conta principal (baixaPrecisaDeConta/seletorContaBaixaHtml); \"Não sei agora\" mantém o comportamento antigo."
+      "historico": "22/12/2026: \"quitei a conta e não debitou\". A baixa (folha do celular, linha do Controle, \"pagar a semana\") marcava pago um lançamento sem conta identificável e o dinheiro ia para \"A reconciliar\". Agora a baixa pergunta de onde sai, já numa conta: a principal, senão a do último pagamento (contaPadraoDaBaixa), nunca \"Não sei agora\" por padrão (baixaPrecisaDeConta/seletorContaBaixaHtml); \"Não sei agora\" mantém o comportamento antigo."
     },
     {
       "id": "INV-02",
@@ -669,7 +669,8 @@
       "sintoma": "\"Paguei a fatura e o saldo do banco não mudou.\"",
       "cadeia": "CADEIA-03",
       "prova": "test/integracao-inv17-fatura-debita-pagadora.test.js",
-      "status": "coberta"
+      "status": "coberta",
+      "historico": "22/12/2026: cartão sem conta pagadora (ou com a pagadora apagada) baixava a fatura sem debitar banco nenhum (\"A reconciliar\"). Agora o modal da fatura pergunta \"Sai de\" e a conta escolhida vira a pagadora do cartão (seletorContaFaturaHtml/lembrarContaPagadora). Prova: test/baixa-conta-e-sonho-orfao.test.js."
     },
     {
       "id": "INV-18",

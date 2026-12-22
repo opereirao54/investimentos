@@ -169,7 +169,9 @@ function faturaIndicePadrao(ciclos) {
  * pelo painel de Vencimentos e pelo Telegram — marcarTransacaoPaga carimba
  * pagoEm e a conta pagadora do cartão (INV-17). Devolve quantos itens baixou.
  */
-function faturaBaixar(cartaoId, ymdVenc) {
+// `contaId` (opcional): de onde sai, escolhido no modal quando o cartão não tem
+// conta pagadora que exista. Vira a pagadora do cartão.
+function faturaBaixar(cartaoId, ymdVenc, contaId) {
   let n = 0;
   transacoes.forEach((t) => {
     if (
@@ -178,10 +180,16 @@ function faturaBaixar(cartaoId, ymdVenc) {
       t.dataVencimento === ymdVenc &&
       !t.pago
     ) {
+      const precisa =
+        !!contaId && typeof baixaPrecisaDeConta === 'function' && baixaPrecisaDeConta(t);
       marcarTransacaoPaga(t);
+      // Depois da baixa, para a pagadora morta do cartão não passar por cima.
+      if (precisa) t.contaId = contaId;
       n++;
     }
   });
+  if (n && contaId && typeof lembrarContaPagadora === 'function')
+    lembrarContaPagadora(cartaoId, contaId);
   if (n) salvarTransacoes();
   return n;
 }
@@ -353,7 +361,14 @@ function faturasPagar(cartaoId, ymd) {
       ? '<br><span style="font-size:12.5px;color:var(--cor-texto-mutado);">Sai de ' +
         _fatEsc(conta.nome) +
         ', a conta pagadora do cartão.</span>'
-      : '');
+      : typeof seletorContaFaturaHtml === 'function'
+        ? // Sem conta pagadora a baixa não debitava banco nenhum ("A reconciliar").
+          seletorContaFaturaHtml(
+            cartaoId,
+            ciclo.itens.filter((t) => !t.pago),
+            'input-fatura-conta'
+          )
+        : '');
   document.getElementById('modalAcoes').innerHTML =
     '<button class="btn-acao" style="background-color: var(--cor-primaria);" onclick="faturasConfirmarPagar(\'' +
     _fatEsc(cartaoId) +
@@ -364,7 +379,8 @@ function faturasPagar(cartaoId, ymd) {
 }
 
 function faturasConfirmarPagar(cartaoId, ymd) {
-  const n = faturaBaixar(cartaoId, ymd);
+  const elConta = document.getElementById('input-fatura-conta');
+  const n = faturaBaixar(cartaoId, ymd, elConta && elConta.value ? elConta.value : null);
   if (typeof fecharModal === 'function') fecharModal();
   if (n) mostrarToast('Fatura paga — ela continua aqui no histórico.', 'sucesso');
   if (typeof atualizarTelaControle === 'function') atualizarTelaControle();

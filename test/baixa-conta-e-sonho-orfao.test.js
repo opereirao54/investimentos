@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
 const { carregarApp, estadoDe, ORDEM_CONTROLE } = require('./_harness-integracao.js');
 const { validarEstado } = require('../scripts/lib/invariantes.js');
 
-const ORDEM = ORDEM_CONTROLE.concat(['web/appliquei-sonhos.js']);
+const ORDEM = ORDEM_CONTROLE.concat(['web/appliquei-sonhos.js', 'web/appliquei-faturas.js']);
 const HOJE = new Date();
 const MES = HOJE.getMonth();
 const ANO = HOJE.getFullYear();
@@ -109,10 +109,12 @@ test('baixaPrecisaDeConta: só quando nada no lançamento resolve a conta', () =
     true,
     'conta apagada (ou perdida na sobrescrita) também pergunta'
   );
+  s.cartoes.length = 0;
+  s.cartoes.push({ id: 'k1', nome: 'Visa', contaPagadoraId: 'c_nu' });
   assert.equal(
     s.baixaPrecisaDeConta({ ...base, categoria: 'cartao_credito', cartaoId: 'k1' }),
     false,
-    'cartão debita a conta pagadora do cartão'
+    'cartão com conta pagadora debita a pagadora (sem ela, pergunta: testes abaixo)'
   );
 });
 
@@ -155,7 +157,7 @@ test('"Não sei agora" mantém o comportamento antigo (A reconciliar), sem inven
   assert.equal(a1.contaId, undefined);
 });
 
-test('o seletor da baixa já vem na conta principal e oferece "Não sei agora"', () => {
+test('o seletor da baixa já vem na conta principal e oferece "Não sei agora" (sem selecioná-lo)', () => {
   const s = app();
   s.contas.push({ id: 'c_it', nome: 'Itaú', tipo: 'banco' });
   s.contas.push({ id: 'c_xp', nome: 'XP', tipo: 'corretora' });
@@ -164,4 +166,111 @@ test('o seletor da baixa já vem na conta principal e oferece "Não sei agora"',
   assert.match(html, /<option value="c_it">Itaú<\/option>/);
   assert.doesNotMatch(html, /XP/, 'corretora não paga conta');
   assert.match(html, /<option value="">Não sei agora<\/option>/);
+});
+
+// ─── 3. conta padrão sem principal; fatura de cartão sem conta pagadora ─────
+
+function appSemPrincipal(fields) {
+  const s = app(fields);
+  s.contas.length = 0;
+  s.contas.push({ id: 'c_nu', nome: 'Nubank', tipo: 'banco', saldoInicial: 5000 });
+  s.contas.push({ id: 'c_it', nome: 'Itaú', tipo: 'banco', saldoInicial: 2000 });
+  return s;
+}
+
+test('dois bancos e nenhum principal: a baixa vem no banco do último pagamento, não em "Não sei agora"', () => {
+  const s = appSemPrincipal();
+  assert.equal(s.contaPadraoDaBaixa().id, 'c_nu', 'sem histórico, a primeira');
+  s.transacoes.push({
+    id: 'velho',
+    valor: 10,
+    categoria: 'despesa_fixa',
+    mes: MES,
+    ano: ANO,
+    pago: true,
+    pagoEm: '2026-12-01T12:00:00.000Z',
+    contaId: 'c_nu',
+  });
+  s.transacoes.push({
+    id: 'novo',
+    valor: 10,
+    categoria: 'despesa_fixa',
+    mes: MES,
+    ano: ANO,
+    pago: true,
+    pagoEm: '2026-12-20T12:00:00.000Z',
+    contaId: 'c_it',
+  });
+  s.transacoes.push({
+    id: 'salario',
+    valor: 10,
+    categoria: 'receita',
+    mes: MES,
+    ano: ANO,
+    pago: true,
+    pagoEm: '2026-12-21T12:00:00.000Z',
+    contaId: 'c_nu',
+  });
+  assert.equal(s.contaPadraoDaBaixa().id, 'c_it', 'o último PAGAMENTO, não a última entrada');
+  const html = s.seletorContaBaixaHtml({ id: 'a1' }, 'input-pago-conta-a1');
+  assert.match(html, /<option value="c_it" selected>/);
+  assert.match(html, /<option value="">Não sei agora<\/option>/, '"Não sei agora" não vem marcado');
+});
+
+function comCartaoSemPagadora(s, pagadora) {
+  s.cartoes.length = 0;
+  s.cartoes.push({
+    id: 'k1',
+    nome: 'Visa',
+    diaFechamento: 3,
+    diaVencimento: 10,
+    contaPagadoraId: pagadora,
+  });
+  s.transacoes.push({
+    id: 'f1',
+    descricao: 'Compra',
+    valor: 300,
+    categoria: 'cartao_credito',
+    cartaoId: 'k1',
+    mes: MES,
+    ano: ANO,
+    dataVencimento: ymd(HOJE),
+    pago: false,
+  });
+}
+
+test('fatura de cartão sem conta pagadora: a baixa pergunta, debita a conta escolhida e ela vira a pagadora', () => {
+  const s = appSemPrincipal();
+  comCartaoSemPagadora(s, undefined);
+  const f1 = s.transacoes.find((t) => t.id === 'f1');
+  assert.equal(s.baixaPrecisaDeConta(f1), true);
+  assert.match(s.seletorContaFaturaHtml('k1', [f1], 'x'), /Sai de/);
+  const antes = caixaDe(s, 'c_it');
+  s.faturaBaixar('k1', ymd(HOJE), 'c_it');
+  assert.equal(f1.pago, true);
+  assert.equal(f1.contaId, 'c_it');
+  assert.equal(caixaDe(s, 'c_it'), antes - 300, 'o saldo do banco cai');
+  assert.equal(caixaDe(s, 'a-reconciliar'), 0);
+  assert.equal(s.cartoes[0].contaPagadoraId, 'c_it', 'a próxima fatura já sai daqui');
+});
+
+test('cartão com conta pagadora que foi apagada também pergunta (e não aponta para a conta morta)', () => {
+  const s = appSemPrincipal();
+  comCartaoSemPagadora(s, 'conta_apagada');
+  const f1 = s.transacoes.find((t) => t.id === 'f1');
+  assert.equal(s.baixaPrecisaDeConta(f1), true);
+  s.faturaBaixar('k1', ymd(HOJE), 'c_nu');
+  assert.equal(f1.contaId, 'c_nu');
+  assert.equal(s.cartoes[0].contaPagadoraId, 'c_nu');
+});
+
+test('cartão com conta pagadora válida não pergunta e continua debitando a pagadora (INV-17)', () => {
+  const s = appSemPrincipal();
+  comCartaoSemPagadora(s, 'c_nu');
+  const f1 = s.transacoes.find((t) => t.id === 'f1');
+  assert.equal(s.baixaPrecisaDeConta(f1), false);
+  assert.equal(s.seletorContaFaturaHtml('k1', [f1], 'x'), '');
+  s.faturaBaixar('k1', ymd(HOJE), 'c_it');
+  assert.equal(f1.contaId, 'c_nu', 'a escolha não passa por cima da pagadora');
+  assert.equal(s.cartoes[0].contaPagadoraId, 'c_nu');
 });

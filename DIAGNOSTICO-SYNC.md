@@ -255,6 +255,16 @@ sobrescrita passou a produzir — reproduzidos no navegador, celular e desktop:
   "A reconciliar". A folha do celular e a linha do Controle agora perguntam
   "Sai de", já na conta principal; "Pagar a semana" usa a principal para os
   que não têm conta e avisa na folha.
+- **"Quando eu quito uma conta, não contabiliza no saldo"** (mesmo dia, depois
+  da correção acima, reproduzido na tela do celular). Dois furos restavam:
+  com dois bancos e nenhum principal a folha vinha em "Não sei agora" (quem só
+  tocava em Confirmar continuava sem débito); e a fatura de cartão sem conta
+  pagadora (ou com a pagadora apagada) baixava sem debitar banco nenhum. Agora
+  a conta já vem escolhida — a principal, senão a do último pagamento — e o
+  modal da fatura pergunta "Sai de"; a conta escolhida vira a pagadora do
+  cartão. O número grande do Início ("Sobra prevista") não muda ao quitar, e
+  isso é de propósito: ele já desconta as contas a pagar. O que muda é
+  "R$ X nas contas" e o "Já contando R$ Y de contas que ainda vão vencer".
 
 Prova: `test/baixa-conta-e-sonho-orfao.test.js`.
 

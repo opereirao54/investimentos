@@ -5647,7 +5647,9 @@ function baixarGrupoCartao(key) {
   const acoes = document.getElementById('modalAcoes');
 
   titulo.innerHTML = `<i class="ph-bold ph-credit-card" style="color:var(--cor-cartao);"></i> Pagar fatura do cartão`;
-  msg.innerHTML = `Tem certeza de que deseja baixar <strong>${qtd} ${qtd === 1 ? 'lançamento' : 'lançamentos'}</strong> do cartão no valor total de <strong>${formatarMoeda(total)}</strong> como pago?`;
+  msg.innerHTML =
+    `Tem certeza de que deseja baixar <strong>${qtd} ${qtd === 1 ? 'lançamento' : 'lançamentos'}</strong> do cartão no valor total de <strong>${formatarMoeda(total)}</strong> como pago?` +
+    seletorContaFaturaHtml(grupo.cartaoId, grupo.itens, 'input-baixa-grupo-conta');
 
   acoes.innerHTML = `
         <button class="btn-acao" style="background-color: var(--cor-primaria);" onclick="confirmarBaixarGrupoCartao('${key}')"><i class="ph-bold ph-check"></i> Sim, baixar fatura</button>
@@ -5662,13 +5664,21 @@ function confirmarBaixarGrupoCartao(key) {
   const ids = new Set(grupo.itens.map((i) => i.id));
   // Fase 3: a baixa debita a CONTA PAGADORA do cartão (carimba contaId nas
   // parcelas pagas). Sem conta pagadora definida, mantém o contaId existente.
-  const cartao = typeof obterCartao === 'function' ? obterCartao(grupo.cartaoId) : null;
-  const contaPag = cartao && cartao.contaPagadoraId ? cartao.contaPagadoraId : undefined;
+  // Sem pagadora que exista, a conta escolhida no modal (e ela vira a pagadora).
+  const pagadora = contaPagadoraDoCartao(grupo.cartaoId);
+  const elConta = document.getElementById('input-baixa-grupo-conta');
+  const escolhida = !pagadora && elConta && elConta.value ? elConta.value : null;
   transacoes = transacoes.map((t) =>
     ids.has(t.id)
-      ? { ...t, pago: true, pagoEm: new Date().toISOString(), contaId: contaPag || t.contaId }
+      ? {
+          ...t,
+          pago: true,
+          pagoEm: new Date().toISOString(),
+          contaId: pagadora ? pagadora.id : escolhida || t.contaId,
+        }
       : t
   );
+  if (escolhida) lembrarContaPagadora(grupo.cartaoId, escolhida);
   salvarTransacoes();
   mostrarToast('Fatura baixada como paga.', 'sucesso');
   fecharModal();
@@ -5695,12 +5705,21 @@ function pularParcelaSonho(id) {
 // De qual conta sai (ou em qual entra) o dinheiro de uma baixa, quando o
 // lançamento não diz. Sem isto, pagar uma conta sem banco marcava "pago" e o
 // dinheiro caía em "A reconciliar": o saldo do banco não mudava e a pessoa via
-// "quitei e não debitou". Cartão não entra: debita a conta pagadora do cartão
-// (marcarTransacaoPaga). Devolve null quando o lançamento já resolve a conta.
+// "quitei e não debitou". Cartão só pergunta quando não há conta pagadora que
+// exista (cartão antigo, ou com a conta apagada ou perdida na sobrescrita do
+// sync): com ela, a baixa debita a pagadora (marcarTransacaoPaga).
 function baixaPrecisaDeConta(t) {
-  if (!t || t.categoria === 'cartao_credito') return false;
+  if (!t) return false;
+  if (t.categoria === 'cartao_credito' && contaPagadoraDoCartao(t.cartaoId)) return false;
   if (typeof resolverContaDeTransacao === 'function' && resolverContaDeTransacao(t)) return false;
   return contasParaBaixa().length > 0;
+}
+
+/** A conta que paga o cartão, se ela ainda existe. */
+function contaPagadoraDoCartao(cartaoId) {
+  const card = typeof obterCartao === 'function' ? obterCartao(cartaoId) : null;
+  if (!card || !card.contaPagadoraId || typeof obterConta !== 'function') return null;
+  return obterConta(card.contaPagadoraId);
 }
 
 function contasParaBaixa() {
@@ -5709,21 +5728,83 @@ function contasParaBaixa() {
   );
 }
 
-// O <select> "Sai de / Entra em" das duas telas de baixa (folha do celular e
-// linha do Controle). Já vem na conta principal; "Não sei" mantém o antigo
-// "A reconciliar" para quem não quer escolher agora.
+// A conta que já vem escolhida: a principal; sem principal, a de onde saiu o
+// último pagamento (quem paga tudo pelo mesmo banco não escolhe toda vez); e,
+// sem histórico, a primeira. Antes, com dois bancos e nenhum principal, vinha
+// "Não sei agora" — e quem só tocava em Confirmar continuava sem débito.
+function contaPadraoDaBaixa() {
+  const lista = contasParaBaixa();
+  if (!lista.length) return null;
+  const marcada = lista.find((c) => c.principal === true);
+  if (marcada) return marcada;
+  if (lista.length === 1) return lista[0];
+  const ids = new Set(lista.map((c) => c.id));
+  let ultima = null;
+  let quando = -Infinity;
+  (typeof transacoes !== 'undefined' ? transacoes : []).forEach((t) => {
+    if (!t || !t.pago || !t.contaId || !ids.has(t.contaId)) return;
+    if (typeof mpEhEntradaCaixa === 'function' && mpEhEntradaCaixa(t.categoria)) return;
+    const ms = t.pagoEm ? new Date(t.pagoEm).getTime() : NaN;
+    if (isFinite(ms) && ms > quando) {
+      quando = ms;
+      ultima = t.contaId;
+    }
+  });
+  return lista.find((c) => c.id === ultima) || lista[0];
+}
+
+// Cartão sem conta pagadora: a conta escolhida na baixa da fatura passa a ser
+// a pagadora dele, para a próxima fatura já sair do lugar certo sem perguntar.
+function lembrarContaPagadora(cartaoId, contaId) {
+  if (!contaId || typeof cartoes === 'undefined' || typeof obterConta !== 'function') return;
+  if (!obterConta(contaId)) return;
+  const card = cartoes.find((c) => c && c.id === cartaoId);
+  if (!card || (card.contaPagadoraId && obterConta(card.contaPagadoraId))) return;
+  card.contaPagadoraId = contaId;
+  if (typeof salvarCartoes === 'function') salvarCartoes();
+}
+
+// O "Sai de" da baixa de uma fatura inteira: só quando o cartão não tem conta
+// pagadora que exista e algum lançamento não resolve conta sozinho.
+function seletorContaFaturaHtml(cartaoId, itens, idCampo) {
+  const precisa = (itens || []).some((i) =>
+    baixaPrecisaDeConta(Object.assign({ categoria: 'cartao_credito', cartaoId: cartaoId }, i || {}))
+  );
+  if (!precisa) return '';
+  const card = typeof cartoes !== 'undefined' ? cartoes.find((c) => c && c.id === cartaoId) : null;
+  const esc = typeof escaparHtmlAtivo === 'function' ? escaparHtmlAtivo : (x) => String(x);
+  return (
+    '<label style="display:flex;flex-direction:column;gap:4px;margin-top:12px;font-size:13px;font-weight:600;color:var(--cor-texto-principal);" for="' +
+    esc(idCampo) +
+    '">Sai de' +
+    seletorContaBaixaHtml(
+      null,
+      idCampo,
+      'padding:8px;border:1px solid var(--cor-borda);border-radius:8px;font-size:14px;background:var(--cor-superficie);color:var(--cor-texto-principal);'
+    ) +
+    (card
+      ? '<span style="font-weight:400;font-size:12px;color:var(--cor-texto-mutado);">Fica como a conta que paga o ' +
+        esc(card.nome || 'cartão') +
+        '.</span>'
+      : '') +
+    '</label>'
+  );
+}
+
+// O <select> "Sai de / Entra em" das telas de baixa (folha do celular, linha
+// do Controle, fatura do cartão). Já vem na conta padrão; "Não sei agora"
+// mantém o antigo "A reconciliar" para quem não quer escolher.
 function seletorContaBaixaHtml(t, idCampo, estilo) {
   const lista = contasParaBaixa();
-  const principal =
-    lista.find((c) => c.principal === true) || (lista.length === 1 ? lista[0] : null);
+  const padrao = contaPadraoDaBaixa();
   const esc = typeof escaparHtmlAtivo === 'function' ? escaparHtmlAtivo : (x) => String(x);
   const opcoes =
     lista
       .map(
         (c) =>
-          `<option value="${esc(c.id)}"${principal && principal.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`
+          `<option value="${esc(c.id)}"${padrao && padrao.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`
       )
-      .join('') + `<option value=""${principal ? '' : ' selected'}>Não sei agora</option>`;
+      .join('') + `<option value=""${padrao ? '' : ' selected'}>Não sei agora</option>`;
   return `<select id="${esc(idCampo)}" aria-label="Conta do pagamento"${estilo ? ` style="${estilo}"` : ''}>${opcoes}</select>`;
 }
 
@@ -5910,8 +5991,10 @@ function confirmarPagamento(id) {
         t.valor = novoValor;
         if (t.groupId) t.groupId = null; // Isola o registro
       }
-      if (contaEscolhida && t.categoria !== 'cartao_credito') t.contaId = contaEscolhida;
       marcarTransacaoPaga(t, diaPago);
+      // Depois da baixa: a pagadora de um cartão que aponta para uma conta
+      // apagada não pode passar por cima da conta escolhida.
+      if (contaEscolhida) t.contaId = contaEscolhida;
       txPaga = t;
     }
     return t;
