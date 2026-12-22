@@ -249,7 +249,11 @@ sobrescrita passou a produzir — reproduzidos no navegador, celular e desktop:
   Controle, uma delas "em atraso" no Início. Excluir a parcela mandava para
   "Meus sonhos", que estava vazio. Agora a trava só vale quando o sonho existe
   (`parcelaDeSonhoExistente`); pagar a parcela de um sonho que sumiu também
-  deixou de dizer "aporte registrado no sonho".
+  deixou de dizer "aporte registrado no sonho". O vídeo do usuário (22/12)
+  mostrou o caminho do celular: tocar na parcela → Excluir → "de quais
+  meses?" → aviso "abra Meus sonhos" → Meus sonhos vazio. `mobLancExcluir`
+  agora segue com os meses escolhidos quando o sonho não existe mais
+  (reproduzido no navegador: "só dezembro" e "dezembro e os próximos").
 - **"Quitei a conta e não debitou."** Lançamento sem conta identificável (sem
   banco, ou com um banco que sumiu) era marcado como pago e o dinheiro ia para
   "A reconciliar". A folha do celular e a linha do Controle agora perguntam

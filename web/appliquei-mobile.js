@@ -2262,7 +2262,12 @@ function mobLancExcluir(id, modo) {
   const t = transacoes.find((x) => String(x.id) === String(id));
   mobFolhaFechar();
   if (!t) return;
-  if (t.sonhoId || typeof executarDelecao !== 'function') return deletarTransacao(id);
+  // Parcela de sonho que ainda existe: exclui pelo sonho (deletarTransacao
+  // avisa). A de um sonho que sumiu segue com os meses escolhidos na folha —
+  // antes ia para o aviso "abra Meus sonhos", e lá não havia sonho (DIAGNOSTICO-SYNC.md).
+  const sonhoVivo =
+    typeof parcelaDeSonhoExistente === 'function' ? parcelaDeSonhoExistente(t) : !!t.sonhoId;
+  if (sonhoVivo || typeof executarDelecao !== 'function') return deletarTransacao(id);
   itemParaDeletar = t;
   executarDelecao(modo === 'todas' ? 'todas' : 'unica');
 }
